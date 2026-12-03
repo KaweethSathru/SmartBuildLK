@@ -1,0 +1,23 @@
+# SmartBuildLK — pinned dependencies (Section 20). Python 3.10+ (developed on 3.14).
+# Core
+pandas==3.0.2
+numpy==2.4.4
+scikit-learn==1.8.0
+scipy==1.17.1
+statsmodels==0.15.0
+rapidfuzz==3.14.6
+ortools==9.15.6755
+joblib==1.5.3
+openpyxl==3.1.5
+# App, charts, export
+streamlit==1.67.0
+plotly==6.8.0
+reportlab==5.1.3
+# Notebooks and report figures
+matplotlib==3.10.9
+seaborn==0.13.2
+nbformat==5.11.1
+nbconvert==7.17.2
+ipykernel==7.2.0
+# Tests
+pytest==9.2.0

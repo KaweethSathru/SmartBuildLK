@@ -1,0 +1,59 @@
+{
+  "tier_method": "percentile_bands",
+  "tier_band_edges": [
+    33,
+    67
+  ],
+  "tier_tie_tolerance_pct": 1,
+  "data_source": "real",
+  "metrics": {
+    "cpu_gaming": {
+      "n_models": 39,
+      "tier_counts": {
+        "0": 15,
+        "1": 11,
+        "2": 13
+      },
+      "price_snapshot_dates": [
+        "shop_a:2026-11-14",
+        "shop_b:2026-11-14"
+      ]
+    },
+    "cpu_mt": {
+      "n_models": 34,
+      "tier_counts": {
+        "0": 11,
+        "1": 13,
+        "2": 10
+      },
+      "price_snapshot_dates": [
+        "shop_a:2026-11-14",
+        "shop_b:2026-11-14"
+      ]
+    },
+    "gpu_gaming": {
+      "n_models": 16,
+      "tier_counts": {
+        "0": 5,
+        "1": 6,
+        "2": 5
+      },
+      "price_snapshot_dates": [
+        "shop_a:2026-11-14",
+        "shop_b:2026-11-14"
+      ]
+    },
+    "gpu_compute": {
+      "n_models": 16,
+      "tier_counts": {
+        "0": 5,
+        "1": 6,
+        "2": 5
+      },
+      "price_snapshot_dates": [
+        "shop_a:2026-11-14",
+        "shop_b:2026-11-14"
+      ]
+    }
+  }
+}

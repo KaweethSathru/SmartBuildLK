@@ -1,0 +1,26 @@
+part_id,shops,product_name,socket,chipset,form_factor,memory_type,source_url,date_verified
+shop_a:motherboard:0006;shop_b:motherboard:0006,shop_a;shop_b,ASROCK PHANTOM GAMING Z890 NOVA WIFI DDR5,LGA1851,Z890,ATX,DDR5,https://pg.asrock.com/mb/Intel/Z890%20Nova%20WiFi/index.asp,2026-12-03
+shop_a:motherboard:0007,shop_a,ASROCK X870E TAICHI WIFI DDR5,AM5,X870E,EATX,DDR5,https://www.asrock.com/mb/AMD/X870E%20Taichi/index.asp,2026-12-03
+shop_a:motherboard:0015;shop_b:motherboard:0014,shop_a;shop_b,ASUS PRIME B840-PLUS WIFI CSM,AM5,B840,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/csm/prime-b840-plus-wifi-csm/techspec/,2026-12-03
+shop_a:motherboard:0020;shop_b:motherboard:0019,shop_a;shop_b,ASUS PROART B760-CREATOR,LGA1700,B760,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/proart/proart-b760-creator/techspec/,2026-12-03
+shop_a:motherboard:0021;shop_b:motherboard:0020,shop_a;shop_b,ASUS PROART Z890-CREATOR WIFI,LGA1851,Z890,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/proart/proart-z890-creator-wifi/techspec/,2026-12-03
+shop_a:motherboard:0022;shop_b:motherboard:0021,shop_a;shop_b,ASUS ROG CROSSHAIR X870E DARK HERO,AM5,X870E,ATX,DDR5,https://rog.asus.com/motherboards/rog-crosshair/rog-crosshair-x870e-hero/spec/,2026-12-03
+shop_a:motherboard:0023;shop_b:motherboard:0022,shop_a;shop_b,ASUS ROG MAXIMUS Z890 HERO,LGA1851,Z890,ATX,DDR5,https://rog.asus.com/motherboards/rog-maximus/rog-maximus-z890-hero/spec/,2026-12-03
+shop_a:motherboard:0024;shop_b:motherboard:0023,shop_a;shop_b,ASUS ROG STRIX B860-A GAMING WIFI DDR5,LGA1851,B860,ATX,DDR5,https://rog.asus.com/motherboards/rog-strix/rog-strix-b860-a-gaming-wifi/spec/,2026-12-03
+shop_a:motherboard:0025;shop_b:motherboard:0024,shop_a;shop_b,ASUS ROG STRIX B860-F GAMING WIFI DDR5,LGA1851,B860,ATX,DDR5,https://rog.asus.com/motherboards/rog-strix/rog-strix-b860-f-gaming-wifi/spec/,2026-12-03
+shop_a:motherboard:0026,shop_a,ASUS ROG STRIX X870-F GAMING WIFI,AM5,X870,ATX,DDR5,https://rog.asus.com/motherboards/rog-strix/rog-strix-x870-f-gaming-wifi/spec/,2026-12-03
+shop_a:motherboard:0027;shop_b:motherboard:0025,shop_a;shop_b,ASUS ROG STRIX Z890-A GAMING WIFI,LGA1851,Z890,ATX,DDR5,https://rog.asus.com/motherboards/rog-strix/rog-strix-z890-a-gaming-wifi/spec/,2026-12-03
+shop_a:motherboard:0028,shop_a,ASUS ROG STRIX Z890-F GAMING WIFI,LGA1851,Z890,ATX,DDR5,https://rog.asus.com/motherboards/rog-strix/rog-strix-z890-f-gaming-wifi/spec/,2026-12-03
+shop_a:motherboard:0031;shop_b:motherboard:0028,shop_a;shop_b,ASUS TUF GAMING B850-PLUS WIFI,AM5,B850,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b850-plus-wifi/techspec/,2026-12-03
+shop_a:motherboard:0032;shop_b:motherboard:0029,shop_a;shop_b,ASUS TUF GAMING B860-PLUS WIFI,LGA1851,B860,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b860-plus-wifi/techspec/,2026-12-03
+shop_a:motherboard:0033;shop_b:motherboard:0030,shop_a;shop_b,ASUS TUF GAMING X870-PLUS WIFI,AM5,X870,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-x870-plus-wifi/techspec/,2026-12-03
+shop_a:motherboard:0034;shop_b:motherboard:0031,shop_a;shop_b,ASUS TUF GAMING Z890-PLUS WIFI,LGA1851,Z890,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-z890-plus-wifi/techspec/,2026-12-03
+shop_a:motherboard:0035;shop_b:motherboard:0032,shop_a;shop_b,ASUS Z890 AYW GAMING WIFI (3Y),LGA1851,Z890,ATX,DDR5,https://www.asus.com/motherboards-components/motherboards/others/z890-ayw-gaming-wifi-w/techspec/,2026-12-03
+shop_a:motherboard:0039;shop_b:motherboard:0036,shop_a;shop_b,MSI B760 GAMING PLUS WIFI DDR5,LGA1700,B760,ATX,DDR5,https://www.msi.com/Motherboard/B760-GAMING-PLUS-WIFI/Specification,2026-12-03
+shop_a:motherboard:0040;shop_b:motherboard:0037,shop_a;shop_b,MSI B760M GAMING PLUS WIFI,LGA1700,B760,Micro ATX,DDR5,https://www.msi.com/Motherboard/B760M-GAMING-PLUS-WIFI/Specification,2026-12-03
+shop_a:motherboard:0041;shop_b:motherboard:0038,shop_a;shop_b,MSI B840 GAMING PLUS WIFI,AM5,B840,ATX,DDR5,https://www.msi.com/Motherboard/B840-GAMING-PLUS-WIFI/Specification,2026-12-03
+shop_a:motherboard:0042;shop_b:motherboard:0039,shop_a;shop_b,MSI B850 GAMING PLUS WIFI,AM5,B850,ATX,DDR5,https://www.msi.com/Motherboard/B850-GAMING-PLUS-WIFI/Specification,2026-12-03
+shop_a:motherboard:0043;shop_b:motherboard:0040,shop_a;shop_b,MSI MAG X870E TOMAHAWK WIFI,AM5,X870E,ATX,DDR5,https://www.msi.com/Motherboard/MAG-X870E-TOMAHAWK-WIFI/Specification,2026-12-03
+shop_a:motherboard:0049;shop_b:motherboard:0046,shop_a;shop_b,MSI PRO B760M-P,LGA1700,B760,Micro ATX,DDR5,https://www.msi.com/Motherboard/PRO-B760M-P/Specification,2026-12-03
+shop_a:motherboard:0058;shop_b:motherboard:0055,shop_a;shop_b,MSI PRO Z790-P (WIFI) DDR5,LGA1700,Z790,ATX,DDR5,https://www.msi.com/Motherboard/PRO-Z790-P-WIFI/Specification,2026-12-03
+shop_a:motherboard:0059;shop_b:motherboard:0056,shop_a;shop_b,MSI Z790 GAMING PLUS WIFI DDR5,LGA1700,Z790,ATX,DDR5,https://www.msi.com/Motherboard/Z790-GAMING-PLUS-WIFI/Specification,2026-12-03

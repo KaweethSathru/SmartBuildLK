@@ -1,0 +1,106 @@
+metric,category,benchmark_key,model_name,benchmark_score,benchmark_type,cores,threads,processor_power_w,vram_gb,board_power_w,part_ids,shops,price_snapshot_dates,reference_only
+cpu_gaming,cpu,Ryzen 5 3400G,Ryzen 5 3400G,2930.0,measured,4,8,65,,,shop_a:cpu:0001;shop_b:cpu:0001,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i3-10100,Core i3-10100,3710.0,measured,4,8,65,,,shop_a:cpu:0024;shop_b:cpu:0022,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 3600,Ryzen 5 3600,4200.0,measured,6,12,65,,,shop_a:cpu:0002;shop_b:cpu:0002,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 5600G,Ryzen 5 5600G,4320.0,measured,6,12,65,,,shop_a:cpu:0004;shop_b:cpu:0004,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 5600GT,Ryzen 5 5600GT,4400.0,measured,6,12,65,,,shop_a:cpu:0005,shop_a,shop_a:2026-11-14,false
+cpu_gaming,cpu,Core i5-10400,Core i5-10400,4420.0,measured,6,12,65,,,shop_a:cpu:0027;shop_b:cpu:0026,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 7 5700G,Ryzen 7 5700G,4450.0,measured,8,16,65,,,shop_a:cpu:0014;shop_b:cpu:0013,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i3-12100,Core i3-12100,4600.0,measured,4,8,89,,,shop_a:cpu:0025;shop_b:cpu:0023,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i3-12100F,Core i3-12100F,4600.0,measured,4,8,89,,,shop_b:cpu:0024,shop_b,shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i3-14100,Core i3-14100,4850.0,measured,4,8,110,,,shop_a:cpu:0026;shop_b:cpu:0025,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 8500G,Ryzen 5 8500G,5100.0,measured,6,12,65,,,shop_a:cpu:0011;shop_b:cpu:0010,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 5600,Ryzen 5 5600,5250.0,measured,6,12,65,,,shop_a:cpu:0003;shop_b:cpu:0003,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 8400F,Ryzen 5 8400F,5300.0,measured,6,12,65,,,shop_a:cpu:0010;shop_b:cpu:0009,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i5-12400F,Core i5-12400F,5350.0,measured,6,12,117,,,shop_a:cpu:0028;shop_b:cpu:0027,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 5600X,Ryzen 5 5600X,5350.0,measured,6,12,65,,,shop_a:cpu:0006;shop_b:cpu:0005,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 7 5700X,Ryzen 7 5700X,5400.0,measured,8,16,65,,,shop_a:cpu:0015;shop_b:cpu:0014,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i5-14400,Core i5-14400,5800.0,measured,10,16,148,,,shop_a:cpu:0029;shop_b:cpu:0028,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i5-14400F,Core i5-14400F,5800.0,measured,10,16,148,,,shop_b:cpu:0029,shop_b,shop_b:2026-11-14,false
+cpu_gaming,cpu,Core Ultra 5 225,Core Ultra 5 225,6250.0,measured,10,10,121,,,shop_a:cpu:0034;shop_b:cpu:0034,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core Ultra 5 225F,Core Ultra 5 225F,6250.0,measured,10,10,121,,,shop_a:cpu:0036;shop_b:cpu:0036,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 7500F,Ryzen 5 7500F,6550.0,measured,6,12,65,,,shop_a:cpu:0007;shop_b:cpu:0006,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core Ultra 5 245K,Core Ultra 5 245K,6710.0,measured,14,14,159,,,shop_a:cpu:0035;shop_b:cpu:0035,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 7600X,Ryzen 5 7600X,6730.0,measured,6,12,105,,,shop_a:cpu:0009;shop_b:cpu:0008,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 7 7700,Ryzen 7 7700,6950.0,measured,8,16,65,,,shop_a:cpu:0016;shop_b:cpu:0015,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core Ultra 7 265K,Core Ultra 7 265K,7030.0,measured,20,20,250,,,shop_a:cpu:0037;shop_b:cpu:0037,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 7 7700X,Ryzen 7 7700X,7060.0,measured,8,16,105,,,shop_a:cpu:0017;shop_b:cpu:0016,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core Ultra 9 285K,Core Ultra 9 285K,7180.0,measured,24,24,250,,,shop_a:cpu:0039;shop_b:cpu:0039,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 9600X,Ryzen 5 9600X,7260.0,measured,6,12,65,,,shop_a:cpu:0012;shop_b:cpu:0011,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i5-14600K,Core i5-14600K,7280.0,measured,14,20,181,,,shop_a:cpu:0030;shop_b:cpu:0030,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i7-14700F,Core i7-14700F,7300.0,measured,20,28,219,,,shop_a:cpu:0031;shop_b:cpu:0031,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 9 9900X,Ryzen 9 9900X,7390.0,measured,12,24,120,,,shop_a:cpu:0020;shop_b:cpu:0018,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i7-14700K,Core i7-14700K,7640.0,measured,20,28,253,,,shop_a:cpu:0032;shop_b:cpu:0032,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 9 9950X,Ryzen 9 9950X,7690.0,measured,16,32,170,,,shop_a:cpu:0022;shop_b:cpu:0020,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Core i9-14900K,Core i9-14900K,7820.0,measured,24,32,253,,,shop_a:cpu:0033;shop_b:cpu:0033,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 5 7600X3D,Ryzen 5 7600X3D,8060.0,measured,6,12,65,,,shop_b:cpu:0007,shop_b,shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 7 7800X3D,Ryzen 7 7800X3D,8560.0,measured,8,16,120,,,shop_a:cpu:0018,shop_a,shop_a:2026-11-14,false
+cpu_gaming,cpu,Ryzen 9 9900X3D,Ryzen 9 9900X3D,8690.0,measured,12,24,120,,,shop_a:cpu:0021;shop_b:cpu:0019,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 9 9950X3D,Ryzen 9 9950X3D,9570.0,measured,16,32,170,,,shop_a:cpu:0023;shop_b:cpu:0021,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_gaming,cpu,Ryzen 7 9800X3D,Ryzen 7 9800X3D,9700.0,measured,8,16,120,,,shop_a:cpu:0019;shop_b:cpu:0017,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i3-10100F CPU @ 3.60GHz,Intel Core i3-10100F CPU @ 3.60GHz,91.4,measured,4,8,65,,,shop_a:cpu:0024;shop_b:cpu:0022,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i3-12100,Intel Core i3-12100,97.85,measured,4,8,89,,,shop_a:cpu:0025;shop_b:cpu:0023,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i3-12100F,Intel Core i3-12100F,118.16,measured,4,8,89,,,shop_b:cpu:0024,shop_b,shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i5-10400F CPU @ 2.90GHz,Intel Core i5-10400F CPU @ 2.90GHz,129.43,measured,6,12,65,,,shop_a:cpu:0027;shop_b:cpu:0026,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 5600G,AMD Ryzen 5 5600G,136.97,measured,6,12,65,,,shop_a:cpu:0004;shop_b:cpu:0004,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 3600 6-Core Processor,AMD Ryzen 5 3600 6-Core Processor,151.67,measured,6,12,65,,,shop_a:cpu:0002;shop_b:cpu:0002,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i5-12400F,Intel Core i5-12400F,156.93,measured,6,12,117,,,shop_a:cpu:0028;shop_b:cpu:0027,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 5600 6-Core Processor,AMD Ryzen 5 5600 6-Core Processor,157.26,measured,6,12,65,,,shop_a:cpu:0003;shop_b:cpu:0003,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 5600X 6-Core Processor,AMD Ryzen 5 5600X 6-Core Processor,165.56,measured,6,12,65,,,shop_a:cpu:0006;shop_b:cpu:0005,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 7500X3D 6-Core Processor,AMD Ryzen 5 7500X3D 6-Core Processor,182.42,measured,6,12,65,,,shop_a:cpu:0008,shop_a,shop_a:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 7500F 6-Core Processor,AMD Ryzen 5 7500F 6-Core Processor,194.75,measured,6,12,65,,,shop_a:cpu:0007;shop_b:cpu:0006,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 7 5700G,AMD Ryzen 7 5700G,203.56,measured,8,16,65,,,shop_a:cpu:0014;shop_b:cpu:0013,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i5-14400F,Intel Core i5-14400F,203.89,measured,10,16,148,,,shop_a:cpu:0029;shop_b:cpu:0028;shop_b:cpu:0029,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 7600X 6-Core Processor,AMD Ryzen 5 7600X 6-Core Processor,216.31,measured,6,12,105,,,shop_a:cpu:0009;shop_b:cpu:0008,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 7 5700X 8-Core Processor,AMD Ryzen 7 5700X 8-Core Processor,217.38,measured,8,16,65,,,shop_a:cpu:0015;shop_b:cpu:0014,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 7600X3D 6-Core Processor,AMD Ryzen 5 7600X3D 6-Core Processor,226.02,measured,6,12,65,,,shop_b:cpu:0007,shop_b,shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core Ultra 5 225F,Intel Core Ultra 5 225F,232.44,measured,10,10,121,,,shop_a:cpu:0034;shop_a:cpu:0036;shop_b:cpu:0034;shop_b:cpu:0036,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 5 9600X 6-Core Processor,AMD Ryzen 5 9600X 6-Core Processor,244.6,measured,6,12,65,,,shop_a:cpu:0012;shop_b:cpu:0011,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 7 7700 8-Core Processor,AMD Ryzen 7 7700 8-Core Processor,270.07,measured,8,16,65,,,shop_a:cpu:0016;shop_b:cpu:0015,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 7 7700X 8-Core Processor,AMD Ryzen 7 7700X 8-Core Processor,290.79,measured,8,16,105,,,shop_a:cpu:0017;shop_b:cpu:0016,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 7 7800X3D 8-Core Processor,AMD Ryzen 7 7800X3D 8-Core Processor,320.89,measured,8,16,120,,,shop_a:cpu:0018,shop_a,shop_a:2026-11-14,false
+cpu_mt,cpu,Intel Core Ultra 5 245KF,Intel Core Ultra 5 245KF,333.01,measured,14,14,159,,,shop_a:cpu:0035;shop_b:cpu:0035,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i5-14600K,Intel Core i5-14600K,355.09,measured,14,20,181,,,shop_a:cpu:0030;shop_b:cpu:0030,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i7-14700F,Intel Core i7-14700F,356.52,measured,20,28,219,,,shop_a:cpu:0031;shop_b:cpu:0031,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 7 9800X3D 8-Core Processor,AMD Ryzen 7 9800X3D 8-Core Processor,368.32,measured,8,16,120,,,shop_a:cpu:0019;shop_b:cpu:0017,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i7-14700K,Intel Core i7-14700K,463.94,measured,20,28,253,,,shop_a:cpu:0032;shop_b:cpu:0032,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 9 9900X 12-Core Processor,AMD Ryzen 9 9900X 12-Core Processor,482.76,measured,12,24,120,,,shop_a:cpu:0020;shop_b:cpu:0018,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core Ultra 7 265K,Intel Core Ultra 7 265K,514.57,measured,20,20,250,,,shop_a:cpu:0037;shop_b:cpu:0037,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core i9-14900K,Intel Core i9-14900K,532.35,measured,24,32,253,,,shop_a:cpu:0033;shop_b:cpu:0033,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 9 9900X3D 12-Core Processor,AMD Ryzen 9 9900X3D 12-Core Processor,540.89,measured,12,24,120,,,shop_a:cpu:0021;shop_b:cpu:0019,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core Ultra 9 285K,Intel Core Ultra 9 285K,546.11,measured,24,24,250,,,shop_a:cpu:0039;shop_b:cpu:0039,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,Intel Core Ultra 7 270K Plus,Intel Core Ultra 7 270K Plus,629.35,measured,8,16,250,,,shop_a:cpu:0038;shop_b:cpu:0038,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 9 9950X 16-Core Processor,AMD Ryzen 9 9950X 16-Core Processor,672.33,measured,16,32,170,,,shop_a:cpu:0022;shop_b:cpu:0020,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,AMD Ryzen 9 9950X3D 16-Core Processor,AMD Ryzen 9 9950X3D 16-Core Processor,707.85,measured,16,32,170,,,shop_a:cpu:0023;shop_b:cpu:0021,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce GTX 1050 Ti,GeForce GTX 1050 Ti,800.0,modelled,,,,4,75,shop_a:gpu:0012;shop_b:gpu:0013,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce GTX 1650,GeForce GTX 1650,1100.0,modelled,,,,4,75,shop_b:gpu:0016,shop_b,shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce GTX 1650 Super,GeForce GTX 1650 Super,1400.0,modelled,,,,4,100,shop_a:gpu:0013;shop_b:gpu:0014,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce GTX 1660 Ti,GeForce GTX 1660 Ti,1850.0,modelled,,,,6,120,shop_a:gpu:0014;shop_b:gpu:0015,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce GTX 1660 Super,GeForce GTX 1660 Super,1870.0,modelled,,,,6,125,shop_a:gpu:0011;shop_b:gpu:0012,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 3050,GeForce RTX 3050,2400.0,modelled,,,,,,shop_a:gpu:0005;shop_b:gpu:0005;shop_b:gpu:0006;shop_b:gpu:0028;shop_b:gpu:0029,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 3060,GeForce RTX 3060,2900.0,modelled,,,,12,170,shop_a:gpu:0015;shop_b:gpu:0017,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 5050,GeForce RTX 5050,3200.0,modelled,,,,8,130,shop_a:gpu:0006;shop_a:gpu:0009;shop_a:gpu:0016;shop_b:gpu:0007;shop_b:gpu:0010;shop_b:gpu:0018;shop_b:gpu:0019,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 4060,GeForce RTX 4060,3700.0,modelled,,,,8,115,shop_a:gpu:0001;shop_b:gpu:0001,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 5060,GeForce RTX 5060,4200.0,modelled,,,,8,145,shop_a:gpu:0007;shop_a:gpu:0008;shop_a:gpu:0017;shop_b:gpu:0008;shop_b:gpu:0009;shop_b:gpu:0020,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 4060 Ti,GeForce RTX 4060 Ti,4400.0,modelled,,,,8,160,shop_a:gpu:0002;shop_b:gpu:0002,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 5060 Ti,GeForce RTX 5060 Ti,4900.0,modelled,,,,,180,shop_a:gpu:0003;shop_a:gpu:0004;shop_a:gpu:0018;shop_a:gpu:0025;shop_a:gpu:0026;shop_a:gpu:0027;shop_b:gpu:0003;shop_b:gpu:0004;shop_b:gpu:0021;shop_b:gpu:0030;shop_b:gpu:0031;shop_b:gpu:0032,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 5070,GeForce RTX 5070,6200.0,modelled,,,,12,250,shop_a:gpu:0019;shop_a:gpu:0020;shop_b:gpu:0022;shop_b:gpu:0023,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 5070 Ti,GeForce RTX 5070 Ti,7100.0,modelled,,,,16,300,shop_a:gpu:0010;shop_a:gpu:0021;shop_a:gpu:0028;shop_b:gpu:0011;shop_b:gpu:0024;shop_b:gpu:0033,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 5080,GeForce RTX 5080,8200.0,modelled,,,,16,360,shop_a:gpu:0022;shop_b:gpu:0025,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_gaming,gpu,GeForce RTX 5090,GeForce RTX 5090,10000.0,modelled,,,,32,575,shop_a:gpu:0023;shop_a:gpu:0024;shop_b:gpu:0026;shop_b:gpu:0027,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce GTX 1050 Ti,GeForce GTX 1050 Ti,190.02,measured,,,,4,75,shop_a:gpu:0012;shop_b:gpu:0013,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce GTX 1650,GeForce GTX 1650,372.72,measured,,,,4,75,shop_b:gpu:0016,shop_b,shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce GTX 1650 Super,GeForce GTX 1650 Super,520.6,measured,,,,4,100,shop_a:gpu:0013;shop_b:gpu:0014,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce GTX 1660 Super,GeForce GTX 1660 Super,682.94,measured,,,,6,125,shop_a:gpu:0011;shop_b:gpu:0012,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce GTX 1660 Ti,GeForce GTX 1660 Ti,743.2,measured,,,,6,120,shop_a:gpu:0014;shop_b:gpu:0015,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 3050,GeForce RTX 3050,1245.67,measured,,,,,,shop_a:gpu:0005;shop_b:gpu:0005;shop_b:gpu:0006;shop_b:gpu:0028;shop_b:gpu:0029,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 3060,GeForce RTX 3060,2151.23,measured,,,,12,170,shop_a:gpu:0015;shop_b:gpu:0017,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 5050,GeForce RTX 5050,2820.66,measured,,,,8,130,shop_a:gpu:0006;shop_a:gpu:0009;shop_a:gpu:0016;shop_b:gpu:0007;shop_b:gpu:0010;shop_b:gpu:0018;shop_b:gpu:0019,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 4060,GeForce RTX 4060,3290.46,measured,,,,8,115,shop_a:gpu:0001;shop_b:gpu:0001,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 5060,GeForce RTX 5060,3924.03,measured,,,,8,145,shop_a:gpu:0007;shop_a:gpu:0008;shop_a:gpu:0017;shop_b:gpu:0008;shop_b:gpu:0009;shop_b:gpu:0020,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 4060 Ti,GeForce RTX 4060 Ti,4258.2,measured,,,,8,160,shop_a:gpu:0002;shop_b:gpu:0002,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 5060 Ti,GeForce RTX 5060 Ti,4557.47,measured,,,,,180,shop_a:gpu:0003;shop_a:gpu:0004;shop_a:gpu:0018;shop_a:gpu:0025;shop_a:gpu:0026;shop_a:gpu:0027;shop_b:gpu:0003;shop_b:gpu:0004;shop_b:gpu:0021;shop_b:gpu:0030;shop_b:gpu:0031;shop_b:gpu:0032,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 5070,GeForce RTX 5070,6335.88,measured,,,,12,250,shop_a:gpu:0019;shop_a:gpu:0020;shop_b:gpu:0022;shop_b:gpu:0023,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 5070 Ti,GeForce RTX 5070 Ti,8472.29,measured,,,,16,300,shop_a:gpu:0010;shop_a:gpu:0021;shop_a:gpu:0028;shop_b:gpu:0011;shop_b:gpu:0024;shop_b:gpu:0033,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 5080,GeForce RTX 5080,10251.75,measured,,,,16,360,shop_a:gpu:0022;shop_b:gpu:0025,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+gpu_compute,gpu,GeForce RTX 5090,GeForce RTX 5090,19278.98,measured,,,,32,575,shop_a:gpu:0023;shop_a:gpu:0024;shop_b:gpu:0026;shop_b:gpu:0027,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
