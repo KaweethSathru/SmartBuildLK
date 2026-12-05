@@ -48,6 +48,7 @@ _INT_SPEC_COLS: frozenset[str] = frozenset({
     "max_cooler_height_mm",
     "drive_bays_3_5",
     "drive_bays_2_5",
+    "case_class",
 })
 _LIST_SPEC_COLS: frozenset[str] = frozenset({
     "supported_sockets",

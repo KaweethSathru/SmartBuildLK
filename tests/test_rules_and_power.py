@@ -42,6 +42,7 @@ def _valid_build(
             "max_cooler_height_mm": 170,
             "drive_bays_3_5": 2,
             "drive_bays_2_5": 2,
+            "case_class": 2,
         },
     }
     if with_gpu:
@@ -62,7 +63,7 @@ def _valid_build(
 
 def _rule_map(build: Build) -> dict[str, tuple[str, str]]:
     res = rules.check_build(build)
-    assert [r.rule_id for r in res] == [f"R{i}" for i in range(1, 13)]
+    assert [r.rule_id for r in res] == [f"R{i}" for i in range(1, 14)]
     return {r.rule_id: (r.status, r.reason) for r in res}
 
 

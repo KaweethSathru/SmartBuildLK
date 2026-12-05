@@ -127,7 +127,7 @@ def _build_base_model(
     slots: tuple[str, ...],
     enforce_budget: bool = True,
 ) -> tuple[cp_model.CpModel, dict[str, list[cp_model.IntVar]], cp_model.LinearExpr]:
-    """Create CP-SAT model with boolean part variables and hard rules R1-R10 (+ optional budget)."""
+    """Create CP-SAT model with boolean part variables and hard rules R1-R13 (+ optional budget)."""
     model = cp_model.CpModel()
     x: dict[str, list[cp_model.IntVar]] = {}
     for slot in slots:
@@ -264,6 +264,46 @@ def _build_base_model(
                 if int(cooler.specs["supported_power_w"]) < req_w:
                     model.Add(x["cpu"][ui] + x["cooler"][ki] <= 1)
 
+    # R13: Chassis balance — enforce case_class >= 2 for High-tier CPUs, High-tier / >=250W GPUs,
+    # and Class-3 / EATX motherboards whenever this shop stocks >=1 eligible compatible Class-2+ case
+    has_nvme = any(s.specs.get("storage_type") == "m2_nvme" for s in ssds)
+    min_cooler_h = min((float(k.specs["cooler_height_mm"]) for k in coolers), default=None)
+    c2_cases = [
+        c for c in cases
+        if int(c.specs["case_class"]) >= 2
+        and (has_nvme or (c.specs.get("drive_bays_2_5") is not None and int(c.specs["drive_bays_2_5"]) >= 1))
+        and (min_cooler_h is None or float(c.specs["max_cooler_height_mm"]) >= min_cooler_h)
+    ]
+    c1_case_indices = [ci for ci, c in enumerate(cases) if int(c.specs["case_class"]) < 2]
+    if c2_cases and c1_case_indices:
+        for ui, cpu in enumerate(cpus):
+            if rules.required_min_case_class(cpu=cpu) < 2:
+                continue
+            cpu_ffs = {m.specs["form_factor"] for m in mobos if m.specs["socket"] == cpu.specs["socket"]}
+            has_c2 = (
+                any(bool(cpu_ffs & set(_as_items(c.specs.get("supported_form_factors")))) for c in c2_cases)
+                if cpu_ffs
+                else True
+            )
+            if has_c2:
+                for ci in c1_case_indices:
+                    model.Add(x["cpu"][ui] + x["case"][ci] <= 1)
+        if "gpu" in slots:
+            for gi, gpu in enumerate(eligible["gpu"]):
+                if rules.required_min_case_class(gpu=gpu) < 2:
+                    continue
+                g_len = float(gpu.specs["length_mm"])
+                if any(g_len <= float(c.specs["max_gpu_length_mm"]) for c in c2_cases):
+                    for ci in c1_case_indices:
+                        model.Add(x["gpu"][gi] + x["case"][ci] <= 1)
+        for mi, mobo in enumerate(mobos):
+            if rules.required_min_case_class(motherboard=mobo) < 2:
+                continue
+            m_ff = mobo.specs["form_factor"]
+            if any(m_ff in _as_items(c.specs.get("supported_form_factors")) for c in c2_cases):
+                for ci in c1_case_indices:
+                    model.Add(x["motherboard"][mi] + x["case"][ci] <= 1)
+
     return model, x, total_price
 
 
@@ -275,8 +315,15 @@ def _add_suitability_and_secondary(
     req: Request,
     locks: Optional[dict[str, Part]],
     edited: Optional[dict[str, Part]],
-) -> tuple[cp_model.LinearExpr, cp_model.LinearExpr, cp_model.LinearExpr, cp_model.LinearExpr, cp_model.LinearExpr]:
-    """Build integer suitability (0..1000), cooling headroom, board-class balance, upgrade terms, and lock/edit penalties."""
+) -> tuple[
+    cp_model.LinearExpr,
+    cp_model.LinearExpr,
+    cp_model.LinearExpr,
+    cp_model.LinearExpr,
+    cp_model.LinearExpr,
+    cp_model.LinearExpr,
+]:
+    """Build integer suitability (0..1000), cooling, board-class, case-class, upgrade terms, and lock/edit penalties."""
     gpu_included = "gpu" in slots
     w_int = _integer_weights(req.uses, gpu_included=gpu_included)
     ram_target, storage_target = scoring.targets_for(req.uses)
@@ -399,6 +446,81 @@ def _add_suitability_and_secondary(
                 board_terms.append(coeff * y_mb)
         board_term = sum(board_terms) if board_terms else 0
 
+    # Chassis-balance case_class term (Sections 11.3 & 22.6)
+    # best_value uses bonus=0 and penalty=0 above R13 minimum so it never overpays
+    case_term: Any = 0
+    if req.style in ("best_performance", "upgrade_friendly"):
+        c_bonus_w = (
+            config.CASE_CLASS_BONUS_UPGRADE
+            if req.style == "upgrade_friendly"
+            else config.CASE_CLASS_BONUS_BEST_PERF
+        )
+        c_pen = config.CASE_CLASS_PENALTY
+
+        def _cc_coeff(cc: int, target: int) -> int:
+            return c_bonus_w * (min(cc, target) - 1) - c_pen * max(0, target - cc)
+
+        budget_i = int(req.budget_lkr)
+        if config.CASE_MID_BUDGET_LKR <= budget_i < config.CASE_HIGH_BUDGET_LKR:
+            # Target is identically 2 across all builds in this mid-budget band
+            c_terms = [
+                _cc_coeff(int(c.specs["case_class"]), 2) * x["case"][ci]
+                for ci, c in enumerate(eligible["case"])
+                if _cc_coeff(int(c.specs["case_class"]), 2) != 0
+            ]
+            case_term = sum(c_terms) if c_terms else 0
+        else:
+            t_lo, t_hi = (2, 3) if budget_i >= config.CASE_HIGH_BUDGET_LKR else (1, 2)
+            trig_vars: list[cp_model.IntVar] = [
+                x["cpu"][ui]
+                for ui, u in enumerate(eligible["cpu"])
+                if rules.required_min_case_class(cpu=u) >= 2
+            ]
+            if "gpu" in slots:
+                trig_vars.extend(
+                    x["gpu"][gi]
+                    for gi, g in enumerate(eligible["gpu"])
+                    if rules.required_min_case_class(gpu=g) >= 2
+                )
+            trig_vars.extend(
+                x["motherboard"][mi]
+                for mi, m in enumerate(eligible["motherboard"])
+                if rules.required_min_case_class(motherboard=m) >= 2
+            )
+
+            if not trig_vars:
+                c_terms = [
+                    _cc_coeff(int(c.specs["case_class"]), t_lo) * x["case"][ci]
+                    for ci, c in enumerate(eligible["case"])
+                    if _cc_coeff(int(c.specs["case_class"]), t_lo) != 0
+                ]
+                case_term = sum(c_terms) if c_terms else 0
+            else:
+                hi_build = model.NewBoolVar("hi_build_case")
+                model.AddMaxEquality(hi_build, trig_vars)
+                c_terms = []
+                for k in (1, 2, 3):
+                    k_vars = [
+                        x["case"][ci]
+                        for ci, c in enumerate(eligible["case"])
+                        if int(c.specs["case_class"]) == k
+                    ]
+                    if not k_vars:
+                        continue
+                    has_k = sum(k_vars)
+                    c_lo = _cc_coeff(k, t_lo)
+                    c_hi = _cc_coeff(k, t_hi)
+                    if c_lo != 0:
+                        c_terms.append(c_lo * has_k)
+                    delta = c_hi - c_lo
+                    if delta != 0:
+                        y_ck = model.NewBoolVar(f"y_case_c{k}")
+                        model.Add(y_ck <= hi_build)
+                        model.Add(y_ck <= has_k)
+                        model.Add(y_ck >= hi_build + has_k - 1)
+                        c_terms.append(delta * y_ck)
+                case_term = sum(c_terms) if c_terms else 0
+
     # Upgrade-Friendly secondary terms (PSU headroom + current sockets)
     upgrade_term: Any = 0
     if req.style == "upgrade_friendly":
@@ -437,7 +559,7 @@ def _add_suitability_and_secondary(
                 penalty_terms.append(-config.EDIT_PENALTY)
     penalty_term = sum(penalty_terms) if penalty_terms else 0
 
-    return suitability_int, cooling_term, board_term, upgrade_term, penalty_term
+    return suitability_int, cooling_term, board_term, case_term, upgrade_term, penalty_term
 
 
 def _configure_solver(max_deterministic_time: float) -> cp_model.CpSolver:
@@ -528,7 +650,7 @@ def _solve_once(
     )
 
     model, x, total_price = _build_base_model(eff_req, eligible, slots, enforce_budget=True)
-    suitability_int, cooling_term, board_term, upgrade_term, penalty_term = _add_suitability_and_secondary(
+    suitability_int, cooling_term, board_term, case_term, upgrade_term, penalty_term = _add_suitability_and_secondary(
         model, x, eligible, slots, eff_req, locks, edited,
     )
 
@@ -547,12 +669,13 @@ def _solve_once(
             - config.VALUE_LAMBDA_PCT * price_int
             + 100 * cooling_term
             + 100 * board_term
+            + 100 * case_term
             + 100 * penalty_term
         )
     elif style == "upgrade_friendly":
-        obj_expr = suitability_int + cooling_term + board_term + upgrade_term + penalty_term
+        obj_expr = suitability_int + cooling_term + board_term + case_term + upgrade_term + penalty_term
     else:
-        obj_expr = suitability_int + cooling_term + board_term + penalty_term
+        obj_expr = suitability_int + cooling_term + board_term + case_term + penalty_term
 
     model.Maximize(obj_expr)
     solver = _configure_solver(max_deterministic_time)
@@ -639,7 +762,7 @@ def _diagnose_infeasible(
         )
     else:
         reasons.append(
-            f"No compatible combination of parts satisfies all hardware rules (R1-R10) in {shop_label} for this request."
+            f"No compatible combination of parts satisfies all hardware rules (R1-R13) in {shop_label} for this request."
         )
     return tuple(reasons)
 

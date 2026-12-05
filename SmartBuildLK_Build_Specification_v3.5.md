@@ -239,7 +239,7 @@ An incorrect match gives the wrong socket / memory type / power / size, so accur
 | Storage (SSD/HDD) | capacity_GB, **storage_type** (`m2_nvme` \| `sata_ssd` \| `hdd`), **drive_form** (`m2` \| `2.5in` \| `3.5in`) |
 | GPU | GPU_model, release_year, VRAM_GB, board_power_W, length_mm, recommended_PSU_W (if known) |
 | PSU | rated_wattage_W |
-| Case | supported_motherboard_form_factors, max_GPU_length_mm, max_cooler_height_mm, **drive_bays_3_5, drive_bays_2_5** |
+| Case | supported_motherboard_form_factors, max_GPU_length_mm, max_cooler_height_mm, **drive_bays_3_5, drive_bays_2_5**, **case_class** (`1` = Entry/Compact, `2` = Mainstream Mid-Tower, `3` = Enthusiast/Full-Tower; derived strictly from verified physical dimensions, unknown = `None`) |
 | Benchmark | benchmark_key, metric (`cpu_gaming`, `cpu_mt`, `gpu_gaming` or `gpu_compute`), score_name, score, score_type, source_url, date_accessed, measured_or_modelled |
 
 **`processor_power_W` definition (record in the data dictionary):** use the CPU's **maximum sustained power**, because that is what the cooler and PSU must handle: for Intel the *Maximum Turbo Power*; for AMD the *PPT* when known, otherwise TDP. Do not use Intel's low base power (for example 125 W "processor base power") as peak power. Mark which definition was used for each record.
@@ -420,7 +420,7 @@ The weights are from the original design; the metric and target columns are **[A
 
 RAM and storage targets **[ASSUMPTION]**: RAM target — Office 16 GB; Video editing 32 GB; Programming/data science 32 GB; Gaming 16 GB; Education 16 GB; General 16 GB. Storage target (SSD + credited HDD) — Gaming 1000 GB; Video editing 2000 GB; others 500 GB.
 
-The score supports decisions; it does **not** predict real application speed. Say so in the UI. Neither the cooler nor the motherboard `board_class` enters the suitability score; they enter only via compatibility rules (R5–R7, R11) and small secondary objective terms (Section 11.3).
+The score supports decisions; it does **not** predict real application speed. Say so in the UI. Neither the cooler, motherboard `board_class`, nor case `case_class` enters the suitability score; they enter only via compatibility rules (R5–R7, R11–R13) and small secondary objective terms (Section 11.3).
 
 ### 8.3 When a GPU is included **[ASSUMPTION]**
 Decide per request, before optimising:
@@ -449,6 +449,8 @@ otherwise                → "balanced"
 
 **Thermal-balance note (CPU vs air cooler `supported_power_w`):** Alongside CPU/GPU and platform balance, `explain.thermal_balance_note` reports the cooler's rated power vs the CPU's sustained power draw and headroom ratio (`supported_power_w / processor_power_w`), explaining when R12 required a performance tower cooler (`>= COOLER_HIGH_CPU_MIN_W`), when R12 emitted a shop-constrained fallback warning, or when `best_performance`/`upgrade_friendly` stepped up to a higher-capacity cooler within budget.
 
+**Chassis-balance note (build tier vs case `case_class`):** Alongside CPU/GPU, platform, and thermal balance, `explain.chassis_balance_note` reports the selected case's derived physical class (`1` = Entry/Compact, `2` = Mainstream Mid-Tower, `3` = Enthusiast/Full-Tower), supported form factors, GPU length clearance, and cooler height clearance against `required_min_case_class` and `target_case_class`, explaining when R13 required a Class-2+ mid-tower, when R13 emitted a shop-constrained fallback warning, or why a Class-3 enthusiast chassis vs Class-2 mid-tower was chosen for the selected budget and style.
+
 ---
 
 ## 9. Compatibility rules
@@ -469,6 +471,7 @@ Each check returns `pass | warning | fail | unverified` plus a plain-language re
 | **R10** | **Drive bays and storage mode** (see below) | Fail if not; unverified if bay counts are missing |
 | **R11** | **Platform balance** (`board_class` ≥ `required_min_board_class(cpu)`) | Pass / fail; shop-constrained warning if shop stocks no higher class; unverified if `board_class` is missing |
 | **R12** | **Thermal balance** (`supported_power_w` ≥ `required_min_cooler_w(cpu)` for High-tier / X3D / unlocked / ≥105 W CPUs) | Pass / fail; shop-constrained warning if shop stocks no qualifying tower cooler; unverified if cooler power is missing |
+| **R13** | **Chassis balance** (`case_class` ≥ `required_min_case_class(cpu, gpu, motherboard)`) | Pass / fail; shop-constrained warning if shop stocks no qualifying Class-2+ case; unverified if `case_class` is missing |
 
 ### R7 thresholds **[ASSUMPTION]**
 Pass if `cooler_supported_W ≥ CPU_power_W`; warning if between 80% and 100%; fail below 80%. If the CPU includes a boxed cooler and the chosen cooler is weak → warning instead of fail. `CPU_power_W` is the maximum-sustained-power definition from Section 5.6. If a cooler has no `supported_power_W`, mark R7 `unverified` and exclude that cooler from automatic recommendations.
@@ -506,6 +509,19 @@ Prevents the optimiser from pairing High-tier, X3D, unlocked, or higher-power pr
   - `fail` if `cooler.supported_power_w < req_w` when `catalogue is None` (standalone check) **or** when `catalogue` is provided and the build's shop has at least one eligible compatible air cooler supporting `cpu.socket` (and fitting at least one shop case height when cases exist in `catalogue`) with `supported_power_w >= req_w`.
   - `warning` (shop-constrained fallback, never silent) if `cooler.supported_power_w < req_w` **and** `catalogue` is provided **and** the build's shop has **no** eligible compatible cooler meeting `req_w` for that CPU. The plain-language reason explicitly states the recommended minimum wattage, the chosen cooler's wattage, and that no qualifying tower cooler is in stock in that shop.
 
+### R13 chassis balance (case `case_class`, strictly physical specs) **[ASSUMPTION]**
+Prevents the optimiser from pairing High-tier CPUs, High-tier / high-power GPUs, or High-End Class-3 motherboards with compact/entry cases solely to save money. `case_class` is derived strictly from verified physical engineering dimensions (`supported_form_factors`, `max_gpu_length_mm`, `max_cooler_height_mm`) — **never using `price_lkr` or brand names** (see Section 23.3):
+- **`required_min_case_class(cpu=None, gpu=None, motherboard=None) -> int`:** returns `2` (Mainstream Mid-Tower) if **any** of the following holds:
+  1. `cpu` is High-tier (`tier == 2` on `cpu_gaming` or `cpu_mt`, or `X3D` / Ryzen 9 / Core i9 / Core Ultra 9); **or**
+  2. `gpu` is High-tier (`tier == 2` on `gpu_gaming` or `gpu_compute`) **or** `gpu.specs["board_power_w"] >= CASE_HIGH_GPU_POWER_W` (`250 W`); **or**
+  3. `motherboard` has `board_class == 3` **or** `form_factor == "EATX"`.
+  Otherwise returns `1` (Entry/Compact; e.g. budget Office/Education/entry Gaming builds remain free to use compact Micro-ATX / entry cases).
+- **Rule outcomes in `check_build(build, catalogue=None)`:**
+  - `unverified` if case is missing, or if `case.specs["case_class"]` is `None` (unknown critical case dimensions — never treated as `0`, excluded from automatic builds).
+  - `pass` if `case_class >= required_min_case_class(cpu, gpu, motherboard)`.
+  - `fail` if `case_class < req_min` when `catalogue is None` (standalone rule check) **or** when `catalogue` is provided and the build's shop has at least one eligible compatible case (matching motherboard form factor, GPU length, cooler height, and drive-bay requirements when present) with `case_class >= req_min`.
+  - `warning` (shop-constrained fallback, never silent) if `case_class < req_min` **and** `catalogue` is provided **and** the build's shop has **no** eligible compatible case with `case_class >= req_min` for that build. The plain-language reason explicitly states the recommended minimum case class, the chosen case's class, and that no higher-class compatible case is in stock in that shop.
+
 If a value needed by a rule is missing: show `unverified` and **exclude the part from automatic recommendations** unless the value was entered by hand. `rules.py` must be pure functions (inputs: selected parts and storage mode; output: list of rule results), reused by the optimiser tests, the UI checks and manual edits.
 
 ---
@@ -534,7 +550,7 @@ One boolean `x[slot, part]` per eligible part. A part is eligible only if all cr
 - Exactly one part per required slot (GPU only if required by Section 8.3); the primary storage part must be an SSD with capacity ≥ `MIN_PRIMARY_SSD_GB`.
 - HDD count = 0 in `SSD only`; HDD count = 1 in `SSD + HDD`.
 - Total price ≤ budget.
-- Rules R1–R12 hold. Suggested encoding (integers only — scale decimals):
+- Rules R1–R13 hold. Suggested encoding (integers only — scale decimals):
   - R1/R2: for each socket (or memory type) value `v`: `Σ x[cpu with v] = Σ x[mobo with v]`.
   - R3, R4, R5, R6, R8: for incompatible part pairs add `x[a] + x[b] ≤ 1`.
   - R7: pairwise forbid cooler–CPU pairs below the fail threshold.
@@ -542,6 +558,7 @@ One boolean `x[slot, part]` per eligible part. A part is eligible only if all cr
   - R9: `1.2·(Σ cpu_power·x + Σ gpu_power·x + 50 + HDD_EXTRA_W·x[hdd]) ≤ Σ psu_W·x`; also forbid PSUs below a chosen GPU's recommended wattage. Integer form: `120·(…) ≤ 100·Σ psu_W·x` (Section 22.6).
   - **R11 (Platform balance):** for every eligible CPU `u` with `req_min = required_min_board_class(u) > 1`, check whether the shop has at least one eligible compatible motherboard matching `u.socket` with `board_class ≥ req_min`. If yes, add hard pair constraints `x[cpu, u] + x[mobo, m] ≤ 1` for every motherboard `m` with `board_class < req_min`. If no such board exists in that shop for `u.socket`, relax R11 for `u` and surface an explicit `"warning"` in `RuleResult("R11", ...)` (never silently).
   - **R12 (Thermal balance):** for every eligible CPU `u` with `req_w = required_min_cooler_w(u)` not `None`, check whether the shop has at least one eligible compatible air cooler supporting `u.socket` (passing R7 and fitting ≥1 eligible case height) with `supported_power_w ≥ req_w`. If yes, add hard pair constraints `x[cpu, u] + x[cooler, k] ≤ 1` for every cooler `k` with `supported_power_w < req_w`. If no such cooler exists in that shop for `u`, relax R12 for `u` and surface an explicit `"warning"` in `RuleResult("R12", ...)` (never silently).
+  - **R13 (Chassis balance):** whenever an eligible CPU `u`, GPU `g`, or motherboard `m` triggers `required_min_case_class == 2`, check whether the shop has at least one eligible compatible case (satisfying form-factor/length/bay compatibility for that part) with `case_class ≥ 2`. If yes, add hard pair constraints (`x[cpu, u] + x[case, c] ≤ 1`, `x[gpu, g] + x[case, c] ≤ 1`, `x[mobo, m] + x[case, c] ≤ 1`) for every case `c` with `case_class < 2`. If no qualifying Class-2+ case exists in that shop for that part, relax R13 for it and surface an explicit `"warning"` in `RuleResult("R13", ...)` (never silently).
 - All parts from the same shop.
 
 ### 11.3 Objective and styles
@@ -552,6 +569,7 @@ One boolean `x[slot, part]` per eligible part. A part is eligible only if all cr
   - Pairwise headroom ratio: `COOLING_HEADROOM_WEIGHT · min(cooler_supported_W / CPU_power_W, COOLING_HEADROOM_CAP)` (with `COOLING_HEADROOM_WEIGHT = 20` in `best_performance`, `COOLING_HEADROOM_WEIGHT_UPGRADE = 60` in `upgrade_friendly`, and `COOLING_HEADROOM_WEIGHT_BEST_VALUE = 0` in `best_value` so Best Value never spends extra above R7/R12 minimums).
   - **CPU-neutral cooler capacity bonus:** add `capacity_w · min(cooler_supported_W, COOLER_CAPACITY_CAP_W) / COOLER_CAPACITY_CAP_W` (`COOLER_CAPACITY_CAP_W = 270 W`; `COOLER_CAPACITY_WEIGHT_BEST_PERF = 30`, `COOLER_CAPACITY_WEIGHT_UPGRADE = 50`, `COOLER_CAPACITY_WEIGHT_BEST_VALUE = 0`) so that in `best_performance` and `upgrade_friendly`, when budget headroom exists, the optimiser rewards stepping up into `240 W`–`270 W` full-size/dual-tower coolers **without** penalising higher-wattage flagship CPUs (`120–253 W`) relative to `65 W` CPUs. Never breaks a hard rule.
 - **Motherboard platform balance (secondary term, scaled to `SUITABILITY_SCALE = 1000`):** define `target_board_class(cpu, budget_lkr) -> int` (`3` if CPU is High-tier [`tier == 2` on `cpu_gaming` or `cpu_mt`, or `X3D` / Ryzen 9 / Core i9 / Core Ultra 9] AND `budget_lkr ≥ BOARD_HIGH_BUDGET_LKR`; `2` if `required_min_board_class(cpu) == 2`; else `1`). For each valid `(mobo, cpu)` pair, reward `+bonus_w · (min(board_class, target) − 1)` up to `target_board_class` and penalise `−BOARD_CLASS_PENALTY · max(0, target − board_class)` below target. Style scaling: `best_performance` uses `BOARD_CLASS_BONUS_BEST_PERF` + `BOARD_CLASS_PENALTY`; `upgrade_friendly` uses `BOARD_CLASS_BONUS_UPGRADE` + `BOARD_CLASS_PENALTY`; `best_value` sets both the above-minimum bonus (`BOARD_CLASS_BONUS_BEST_VALUE = 0`) and above-minimum penalty to `0` so it never spends extra money above the R11 minimum unless needed. Never lets a secondary term break a hard rule.
+- **Chassis balance (secondary term, scaled to `SUITABILITY_SCALE = 1000`):** define `target_case_class(cpu, gpu, budget_lkr, motherboard=None) -> int` (`3` if `budget_lkr ≥ CASE_HIGH_BUDGET_LKR` AND `required_min_case_class(cpu, gpu, motherboard) ≥ 2` [High-tier CPU, High-tier / `≥ 250 W` GPU, or Class-3/EATX board]; `2` if `budget_lkr ≥ CASE_MID_BUDGET_LKR` OR `required_min_case_class(cpu, gpu, motherboard) ≥ 2`; else `1`). Reward `+bonus_w · (min(case_class, target) − 1)` up to `target_case_class` and penalise `−CASE_CLASS_PENALTY · max(0, target − case_class)` below target. Style scaling: `best_performance` uses `CASE_CLASS_BONUS_BEST_PERF` (`15`) + `CASE_CLASS_PENALTY` (`20`); `upgrade_friendly` uses `CASE_CLASS_BONUS_UPGRADE` (`30`) + `CASE_CLASS_PENALTY` (`20`); `best_value` sets both the above-minimum bonus (`CASE_CLASS_BONUS_BEST_VALUE = 0`) and above-minimum penalty to `0` so it never overpays above the R13 minimum (and budget builds continue using affordable Class-1 cases). Weights are deliberately smaller than motherboard/GPU suitability swings so a secondary chassis preference never downgrades a primary GPU or CPU tier, and never breaks a hard rule.
 - Suitability is linear in the selections (percentiles and capacities are per-part constants) → scale to integers (e.g. ×1000) for CP-SAT. In `SSD + HDD` mode the HDD's credited capacity enters the storage term, so the optimiser chooses HDD size and SSD size together within budget.
 
 ### 11.4 Locks
@@ -564,7 +582,7 @@ After an edit causes a conflict: re-run the optimiser inside the **same shop's**
 The edit dropdown for a slot lists only parts that are compatible with the **other currently selected parts** (use `rules.py`). Recompute total and checks after each edit. Specific cases:
 - **Cooler dropdown:** shows air coolers that pass R5–R7 and R12 (and R6 for the selected case; compact `< COOLER_HIGH_CPU_MIN_W` coolers are excluded for High-tier / X3D / unlocked / ≥105 W CPUs when the shop stocks qualifying `>= 220 W` coolers, and remain selectable with an R12 warning only when none exist).
 - **Motherboard dropdown:** shows motherboards that pass R1, R2, R3, and R11 for the selected CPU, RAM, and case (class-1 boards are excluded when `required_min_board_class(cpu) == 2` and the shop stocks eligible class-2+ boards for that CPU; if the shop stocks none, class-1 boards remain selectable with an R11 warning).
-- **Case dropdown:** lists only cases that pass R3, R4, R6 and R10 for the other selected parts (so in `SSD + HDD` mode, only cases with a verified 3.5" bay).
+- **Case dropdown:** lists only cases that pass R3, R4, R6, R10, and R13 for the other selected parts (so in `SSD + HDD` mode, only cases with a verified 3.5" bay; and when `required_min_case_class == 2`, Class-1 cases are excluded when the shop stocks eligible compatible Class-2+ cases and remain selectable with an R13 warning only when none exist).
 - **Storage:** in `SSD only` mode there is only the primary-SSD dropdown. In `SSD + HDD` mode there are two dropdowns: primary SSD (M.2 NVMe or SATA SSD; SATA options only for cases with a 2.5" bay) and HDD (only for cases with a 3.5" bay). HDD options never appear in the primary-SSD dropdown.
 - The edit dropdowns never add or remove the HDD slot; the user changes that with the Storage mode box.
 
@@ -596,6 +614,7 @@ Template-based text built from real results (no free-form LLM text). Examples:
 - Use-case reason, e.g. "Video editing needs many processor cores and plenty of memory, so the processor and memory get a larger share of your budget."
 - **Cooler & thermal balance:** "The [cooler] supports [socket] and handles up to [N] W; the [CPU] draws up to [N] W. It is [N] mm tall and the case allows [N] mm." Plus `explain.thermal_balance_note` stating the headroom ratio (`N.N×`), when R12 required a `>= 220 W` tower cooler (or emitted a shop-constrained fallback warning), and the thermal headroom choice for the selected build style.
 - **Motherboard platform balance:** "The [motherboard] uses a [chipset] chipset (class [1/2/3] — [Entry/Mainstream/High-End]), matching the [CPU]." When a High-tier CPU is paired with a class-2 vs class-3 board, explain the budget trade-off; when R11 emits a shop-constrained fallback warning, explicitly explain that no eligible class-2+ board was in stock for that socket in the chosen shop.
+- **Chassis balance:** `explain.chassis_balance_note` states the selected case's derived physical class (`1` = Entry/Compact, `2` = Mainstream Mid-Tower, `3` = Enthusiast/Full-Tower), supported form factors, GPU length clearance (`mm`), and cooler height clearance (`mm`), explaining R13 requirements (or shop-constrained fallback warnings) and the Class-2 vs Class-3 trade-off for the chosen budget and style.
 - **Storage, SSD only:** "You chose SSD only, so the build uses a [N] GB [NVMe/SATA] SSD and no hard disk."
 - **Storage, Mixed:** "You chose SSD + HDD. The [N] GB SSD keeps the system fast, and the [N] GB HDD adds cheap extra space for large files, for LKR [N]."
 - **Mixed not possible:** "An HDD could not be added because [this case has no verified 3.5-inch bay / the budget is too low / this shop lists no HDD that fits]. This is an SSD-only build."
@@ -614,7 +633,7 @@ Add short beginner help text for each part type (including "SSD vs HDD" and "Wha
 | Input panel | Multiselect uses, budget select-slider, resolution dropdown (only if Gaming), brand dropdowns, **Storage mode dropdown (SSD only / SSD + HDD)**, primary-SSD-size dropdown, **HDD-size dropdown (only in SSD + HDD mode)**, build-style dropdown |
 | Build list | One row per slot (CPU, Cooler, Motherboard, RAM, Primary SSD, **HDD row only in SSD + HDD mode**, GPU, PSU, Case): part name, price, budget share, change dropdown, lock toggle; "n / N required selected" (N = 8 with a GPU, 7 without); running total; money left; shop name; storage-mode label |
 | Buttons | **Auto Build**, **Fix my build**, **Show the other shop's build**, **Export** (and "Accept SSD-only fallback" when 11.7 applies) |
-| Panels | Compatibility (per rule R1–R12, coloured), Power load (green/amber/red), Performance, platform & thermal balance, Shop comparison |
+| Panels | Compatibility (per rule R1–R13, coloured), Power load (green/amber/red), Performance, platform, thermal & chassis balance, Shop comparison |
 | Charts (Plotly) | Budget split bars, price vs benchmark by tier, budget vs suitability curve, shop price comparison |
 | Footer | "Prices as of [date], from [shop]. Availability is not checked." plus required dataset attributions and the note that tiers are relative to the two shops' stock |
 
@@ -625,7 +644,7 @@ Use `st.session_state` for the current build, locks, storage mode and chosen sho
 ## 15. Export
 
 - **CSV:** one row per part: slot, part name, shop, price_lkr, budget_share, price date (HDD row only in `SSD + HDD` mode); plus the **storage mode**, total and money left.
-- **PDF (ReportLab):** title, selections (including storage mode), build table, compatibility results (R1–R12), power load, performance, platform & thermal balance, explanations, price-date footer, attributions.
+- **PDF (ReportLab):** title, selections (including storage mode), build table, compatibility results (R1–R13), power load, performance, platform, thermal & chassis balance, explanations, price-date footer, attributions.
 
 ---
 
@@ -644,10 +663,11 @@ Write automated tests (`pytest`) and notebook evidence:
 | **Use-specific metrics** | For every use, the metric named in `USE_PROFILES` is the one used; a processor above `cpu_target_pct` adds nothing for that use (Office); a part missing a needed metric is excluded for that request only; a proxy is accepted only when Spearman ≥ `PROXY_MIN_SPEARMAN`; a Gaming + Video request needs both CPU metrics | Test table |
 | **Balance indicator** | Test known CPU/GPU pairs on both sides of `BALANCE_PCT_GAP`; confirm a part just across a tier boundary does not change the message; sensitivity at 20/30/40 | Test table, count of builds whose message changes |
 | Regression (if run) | Linear vs Random Forest (and MLP if run) on held-out data (random split + newest generation held out) | MAE, RMSE, R², split strategy |
-| Compatibility | Manually verified good and bad builds for **every rule R1–R12** | Error table; hard incompatibilities blocked |
+| Compatibility | Manually verified good and bad builds for **every rule R1–R13** | Error table; hard incompatibilities blocked |
 | **Air cooler (R5–R7, R12)** | Socket not supported; cooler too tall for case; cooler weaker than CPU (80–100% = warning, <80% = fail); boxed-cooler CPU with weak cooler (warning); missing height or power (unverified); **R12 thermal balance:** High-tier / X3D / unlocked / ≥105 W CPU rejects `< COOLER_HIGH_CPU_MIN_W` (`220 W`, incl. `BOREAS E1-210 LITE` `200 W`) when shop stocks `>= 220 W` tower coolers (`fail`), relaxes to explicit `warning` only when shop has none; `best_performance`/`upgrade_friendly` reward higher-capacity `240–270 W` coolers without penalising high-wattage CPUs; `best_value` allows entry coolers for entry `<= 104 W` non-X3D/non-K CPUs without overpaying | Test table & real-catalogue integration tests |
 | **Storage mode and drive bays (R10)** | `SSD only` never contains an HDD; `SSD + HDD` contains exactly one HDD when feasible; HDD with a case lacking a 3.5" bay (fail); SATA SSD with a case lacking a 2.5" bay (fail); M.2 SSD needs no bay; HDD never counts as the primary drive; `SSD only` with an HDD present (fail); missing bay counts (unverified, case excluded); `SSD + HDD` infeasible gives an explained SSD-only fallback that is clearly labelled | Tests |
 | **Platform balance (R11 & `board_class`)** | All chipsets map cleanly to `board_class` (`1`/`2`/`3`); unknown chipset stays `None` (`unverified`, excluded); entry ≤65 W CPU allows class-1 board (`pass`); Mid/High/X3D/`X`/`K`/`>65 W` CPU rejects class-1 board (`fail` standalone / when class-2+ exists, `warning` only when shop lacks any eligible class-2+ board); `7600X3D` at LKR 525k picks class-2 B650/B840/B850; High-tier CPU at ≥`BOARD_HIGH_BUDGET_LKR` upgrades to class-3 in `best_performance`/`upgrade_friendly` when budget permits while `best_value` stays at R11 minimum | Unit, optimiser, and live real-catalogue tests |
+| **Chassis balance (R13 & `case_class`)** | `case_class` derived strictly from physical specs (zero price/brand inputs): 37/37 real cases and 11/11 sample cases classified; missing critical case dimension stays `None` (`unverified`, excluded); missing optional `drive_bays_3_5` does NOT invalidate `case_class` in `ssd_only` mode; High-tier CPU, High-tier / `>= 250 W` GPU, or Class-3/EATX board rejects Class-1 case (`fail` standalone / when Class-2+ exists, `warning` only when shop lacks compatible Class-2+); LKR 500k+ builds pick Class-2 mid-towers and LKR 700k–1M+ `best_performance`/`upgrade_friendly` builds upgrade to Class-3 enthusiast chassis (`ASUS TUF GAMING GT501`+) when headroom permits, while `best_value` never overpays above R13 minimum and LKR 150k–250k budget builds stay on Class-1 cases | Unit, optimiser, and live real-catalogue tests |
 | Power estimate | Compare with published component power; test the 50 W allowance and the HDD extra | Assumptions and test cases |
 | Optimiser | 50–100 generated requests across uses, budgets, preferences, **both storage modes**; verify every output | **Zero rule violations, zero budget violations, zero storage-mode violations** |
 | Two-shop rule | Identical requests vs both shops; tolerances 0/2/5% | Decisions follow the rule; no mixed-shop build |
@@ -774,7 +794,7 @@ Also test: only one shop can form a build; infeasible budgets (app must explain 
 
 - Python 3.10+; `pandas`, `numpy`, `scikit-learn`, `rapidfuzz`, `ortools`, `streamlit`, `plotly`, `reportlab`, `joblib`, `scipy`, `statsmodels`, `pytest` (optional: `shap`, `matplotlib`, `seaborn`).
 - Local storage: CSV files (SQLite optional).
-- All tunable constants (weights, targets, thresholds, tolerance, budget step, file paths, resolution floors, **HDD_EXTRA_W, HDD_CREDIT, MIN_PRIMARY_SSD_GB, DEFAULT_STORAGE_MODE, COOLING_HEADROOM_WEIGHT, COOLING_HEADROOM_WEIGHT_UPGRADE, COOLING_HEADROOM_WEIGHT_BEST_VALUE, COOLER_HIGH_CPU_MIN_W, COOLER_HIGH_CPU_POWER_W, COOLER_CAPACITY_CAP_W, COOLER_CAPACITY_WEIGHT_BEST_PERF, COOLER_CAPACITY_WEIGHT_UPGRADE, COOLER_CAPACITY_WEIGHT_BEST_VALUE, BOARD_HIGH_BUDGET_LKR, BOARD_CLASS_BONUS_BEST_PERF, BOARD_CLASS_BONUS_UPGRADE, BOARD_CLASS_BONUS_BEST_VALUE, BOARD_CLASS_PENALTY, TIER_METHOD, TIER_BAND_EDGES, TIER_TIE_TOLERANCE_PCT, BALANCE_PCT_GAP, MIN_PARTS_FOR_KMEANS, k ranges, SOLVE_MAX_DETERMINISTIC_TIME, TEST_SOLVE_MAX_DETERMINISTIC_TIME, METRICS, MIN_METRIC_COVERAGE, PROXY_MIN_SPEARMAN, KMEANS_MIN_FEATURE_COVERAGE, BUDGET_STEPS**) live in `src/config.py`.
+- All tunable constants (weights, targets, thresholds, tolerance, budget step, file paths, resolution floors, **HDD_EXTRA_W, HDD_CREDIT, MIN_PRIMARY_SSD_GB, DEFAULT_STORAGE_MODE, COOLING_HEADROOM_WEIGHT, COOLING_HEADROOM_WEIGHT_UPGRADE, COOLING_HEADROOM_WEIGHT_BEST_VALUE, COOLER_HIGH_CPU_MIN_W, COOLER_HIGH_CPU_POWER_W, COOLER_CAPACITY_CAP_W, COOLER_CAPACITY_WEIGHT_BEST_PERF, COOLER_CAPACITY_WEIGHT_UPGRADE, COOLER_CAPACITY_WEIGHT_BEST_VALUE, BOARD_HIGH_BUDGET_LKR, BOARD_CLASS_BONUS_BEST_PERF, BOARD_CLASS_BONUS_UPGRADE, BOARD_CLASS_BONUS_BEST_VALUE, BOARD_CLASS_PENALTY, CASE_CLASS_3_MIN_GPU_MM, CASE_CLASS_3_MIN_COOLER_MM, CASE_CLASS_2_MIN_GPU_MM, CASE_CLASS_2_MIN_COOLER_MM, CASE_HIGH_GPU_POWER_W, CASE_MID_BUDGET_LKR, CASE_HIGH_BUDGET_LKR, CASE_CLASS_BONUS_BEST_PERF, CASE_CLASS_BONUS_UPGRADE, CASE_CLASS_BONUS_BEST_VALUE, CASE_CLASS_PENALTY, TIER_METHOD, TIER_BAND_EDGES, TIER_TIE_TOLERANCE_PCT, BALANCE_PCT_GAP, MIN_PARTS_FOR_KMEANS, k ranges, SOLVE_MAX_DETERMINISTIC_TIME, TEST_SOLVE_MAX_DETERMINISTIC_TIME, METRICS, MIN_METRIC_COVERAGE, PROXY_MIN_SPEARMAN, KMEANS_MIN_FEATURE_COVERAGE, BUDGET_STEPS**) live in `src/config.py`.
 - Deterministic results: fixed random seeds for K-Means, regression and sampling.
 - Keep raw data immutable; all transformations scripted and reproducible.
 - README must include: setup, how to place real shop files, **how to enter drive-bay, cooler and CPU-power data and refresh the market reference set**, how to run notebooks, how to run tests, `streamlit run app/app.py`.
@@ -850,7 +870,7 @@ class Build:
 
 @dataclass(frozen=True)
 class RuleResult:
-    rule_id: Literal["R1","R2","R3","R4","R5","R6","R7","R8","R9","R10","R11","R12"]
+    rule_id: Literal["R1","R2","R3","R4","R5","R6","R7","R8","R9","R10","R11","R12","R13"]
     status: Status
     reason: str                           # plain language; every number comes from the build
 
@@ -894,7 +914,7 @@ One wide table, one row per purchasable part. **snake_case, units in the name, b
 | ssd / hdd | `capacity_gb`, `storage_type` (`m2_nvme`\|`sata_ssd`\|`hdd`), `drive_form` (`m2`\|`2.5in`\|`3.5in`) |
 | gpu | `gpu_model`, `gpu_vendor` (`nvidia`\|`amd`), `release_year`, `vram_gb`, `board_power_w`, `length_mm`, `recommended_psu_w` |
 | psu | `rated_wattage_w` |
-| case | `supported_form_factors`, `max_gpu_length_mm`, `max_cooler_height_mm`, `drive_bays_3_5`, `drive_bays_2_5` |
+| case | `supported_form_factors`, `max_gpu_length_mm`, `max_cooler_height_mm`, `drive_bays_3_5`, `drive_bays_2_5`, `case_class` (`1`\|`2`\|`3`; derived strictly from physical specs, unknown = empty/`None`, never `0`) |
 
 `market_reference_set.csv` columns: `metric`, `category` (`cpu` or `gpu`), `benchmark_key`, `model_name`, `benchmark_score`, `benchmark_type`, `cores`, `threads`, `processor_power_w`, `vram_gb`, `board_power_w`, `part_ids` (all products sharing this benchmark model, `;`-separated), `shops` (e.g. `shop_a;shop_b`), `price_snapshot_dates`, `reference_only`. One row per `metric` and `benchmark_key` (spec columns apply to the respective category; non-applicable cells stay empty/`None`).
 
@@ -918,10 +938,14 @@ def suitability(build: Build, uses: tuple[str, ...]) -> float: ...              
 def balance_indicator(cpu_pct: float, gpu_pct: float) -> tuple[Literal["balanced","gpu_limits","cpu_limits"], int]: ...  # (label, gap)
 def gpu_required(req: Request) -> bool: ...                                               # 8.3
 def target_board_class(cpu: Part, budget_lkr: int) -> int: ...                            # 11.3, 22.6 (1, 2, or 3)
+def target_case_class(cpu: Optional[Part], gpu: Optional[Part], budget_lkr: int,
+                      motherboard: Optional[Part] = None) -> int: ...                     # 11.3, 22.6 (1, 2, or 3)
 # rules.py (pure)
 def required_min_board_class(cpu: Part) -> int: ...                                       # 9 (R11: 1 or 2)
 def required_min_cooler_w(cpu: Part) -> Optional[int]: ...                                # 9 (R12: COOLER_HIGH_CPU_MIN_W or None)
-def check_build(build: Build, catalogue: list[Part] | None = None) -> list[RuleResult]: ...  # always returns R1..R12 in order
+def required_min_case_class(cpu: Optional[Part] = None, gpu: Optional[Part] = None,
+                            motherboard: Optional[Part] = None) -> int: ...               # 9 (R13: 1 or 2)
+def check_build(build: Build, catalogue: list[Part] | None = None) -> list[RuleResult]: ...  # always returns R1..R13 in order
 def compatible_parts(slot: str, build: Build, catalogue: list[Part]) -> list[Part]: ...   # edit dropdowns (11.6)
 # power.py
 def estimate_peak_w(build: Build) -> int: ...
@@ -941,6 +965,7 @@ def ssd_only_fallback(req: Request, cats: dict[ShopId, list[Part]]) -> Optional[
 def explain(rec: Recommendation) -> list[str]: ...
 def platform_balance_note(build: Build, req: Request, r11_result: Optional[RuleResult] = None) -> str: ...  # 8.4, 13
 def thermal_balance_note(build: Build, req: Request, r7_result: Optional[RuleResult] = None, r12_result: Optional[RuleResult] = None) -> str: ...  # 8.4, 13
+def chassis_balance_note(build: Build, req: Request, r13_result: Optional[RuleResult] = None) -> str: ...  # 8.4, 13
 # export.py
 def to_csv(rec: Recommendation, path: str) -> None: ...
 def to_pdf(rec: Recommendation, path: str) -> None: ...
@@ -995,6 +1020,17 @@ def to_pdf(rec: Recommendation, path: str) -> None: ...
 | `BOARD_CLASS_BONUS_UPGRADE` | 45 (per class step up to `target_board_class` in `upgrade_friendly`, per 1000 suitability units) **[ASSUMPTION]** | 11.3, 22.6 |
 | `BOARD_CLASS_BONUS_BEST_VALUE` | 0 (`best_value` does not spend extra above the R11 minimum) **[ASSUMPTION]** | 11.3, 22.6 |
 | `BOARD_CLASS_PENALTY` | 30 (per class step below `target_board_class` in `best_performance` / `upgrade_friendly`; 0 above R11 minimum in `best_value`) **[ASSUMPTION]** | 11.3, 22.6 |
+| `CASE_CLASS_3_MIN_GPU_MM` | 390 (Class 3 Enthusiast/Full-Tower minimum `max_gpu_length_mm`, combined with `EATX` + `max_cooler_height_mm >= 175`) **[ASSUMPTION]** | 5.6, 23.3 |
+| `CASE_CLASS_3_MIN_COOLER_MM` | 175 (Class 3 wide-body minimum `max_cooler_height_mm`, separating wide enthusiast/full towers from 160–170 mm mid-towers) **[ASSUMPTION]** | 5.6, 23.3 |
+| `CASE_CLASS_2_MIN_GPU_MM` | 360 (Class 2 Mainstream Mid-Tower minimum `max_gpu_length_mm`, combined with `ATX` + `max_cooler_height_mm >= 160`) **[ASSUMPTION]** | 5.6, 23.3 |
+| `CASE_CLASS_2_MIN_COOLER_MM` | 160 (Class 2 Mainstream Mid-Tower minimum `max_cooler_height_mm`) **[ASSUMPTION]** | 5.6, 23.3 |
+| `CASE_HIGH_GPU_POWER_W` | 250 (GPU board power threshold triggering R13 `case_class >= 2`) **[ASSUMPTION]** | 9 (R13) |
+| `CASE_MID_BUDGET_LKR` | 400000 (budget threshold for Class-2 mid-tower target in `best_performance` / `upgrade_friendly`) **[ASSUMPTION]** | 11.3, 22.6 |
+| `CASE_HIGH_BUDGET_LKR` | 700000 (budget threshold for Class-3 enthusiast chassis target on High-tier builds) **[ASSUMPTION]** | 11.3, 22.6 |
+| `CASE_CLASS_BONUS_BEST_PERF` | 15 (per class step up to `target_case_class` in `best_performance`, per 1000 suitability units) **[ASSUMPTION]** | 11.3, 22.6 |
+| `CASE_CLASS_BONUS_UPGRADE` | 30 (per class step up to `target_case_class` in `upgrade_friendly`, per 1000 suitability units) **[ASSUMPTION]** | 11.3, 22.6 |
+| `CASE_CLASS_BONUS_BEST_VALUE` | 0 (`best_value` does not spend extra above the R13 minimum) **[ASSUMPTION]** | 11.3, 22.6 |
+| `CASE_CLASS_PENALTY` | 20 (per class step below `target_case_class` in `best_performance` / `upgrade_friendly`; 0 above R13 minimum in `best_value`) **[ASSUMPTION]** | 11.3, 22.6 |
 | `UPGRADE_PSU_WEIGHT` | 60 **[ASSUMPTION]** | 11.3 |
 | `UPGRADE_PSU_CAP_W` | 850 **[ASSUMPTION]** | 11.3 |
 | `UPGRADE_SOCKET_WEIGHT` | 20 **[ASSUMPTION]** | 11.3 |
@@ -1020,7 +1056,7 @@ Two fictional shops, "Sample Shop A" and "Sample Shop B", prices in plausible LK
 | hdd | 5 | 1, 2 and 4 TB |
 | gpu | 24 (22 shared, 2 unique; at least 20 distinct chips, a few chips appear as two board variants) | Nvidia and AMD; short and long cards; different board powers |
 | psu | 8 | 450 W to 1000 W |
-| case | 10 | different supported form factors, GPU lengths and cooler heights |
+| case | 10 | different supported form factors, GPU lengths, cooler heights, and derived `case_class` (`1`, `2`, `3`) |
 
 Every CPU has `cpu_gaming` and `cpu_mt`, every GPU `gpu_gaming` and `gpu_compute` (synthetic values, clearly labelled), with the deliberate gaps below. Pooled across both shops each metric's reference set must contain **at least 20 distinct benchmark models (`benchmark_key`) with a benchmark score**, so the K-Means comparison runs. Mirror the real structure (Section 23.4): about 90% of products listed by both shops, prices differing by 0 to 5% (a few up to 10%), identical prices for a fifth of the pairs, a few products unique to one shop. Use the same vocabulary as Section 23.2. A separate test fixture with fewer than `MIN_PARTS_FOR_KMEANS` parts tests the skip path.
 
@@ -1047,6 +1083,9 @@ Every CPU has `cpu_gaming` and `cpu_mt`, every GPU `gpu_gaming` and `gpu_compute
 - **R11 and motherboard platform balance:**
   - Hard constraint: for each eligible CPU `u` with `req_min = required_min_board_class(u) > 1`, let `has_higher` be whether the shop's eligible motherboard list contains at least one board matching `u.socket` with `board_class ≥ req_min` (also compatible with at least one eligible RAM and case in that shop). If `has_higher`, forbid `x_cpu[u] + x_mobo[m] ≤ 1` for every motherboard `m` with `board_class < req_min`. If not `has_higher`, allow the pair and report R11 as `"warning"`.
   - Objective term (`best_performance` and `upgrade_friendly` only; `0` in `best_value` above R11 minimum): for each valid `(mobo m, cpu u)` pair matching `socket`, let `target = target_board_class(u, req.budget_lkr)` and `bc = int(m.specs["board_class"])`. Pair coefficient `c_mb = bonus_w * (min(bc, target) - 1) - BOARD_CLASS_PENALTY * max(0, target - bc)`, where `bonus_w` is `BOARD_CLASS_BONUS_BEST_PERF` (`25`) for `best_performance` or `BOARD_CLASS_BONUS_UPGRADE` (`45`) for `upgrade_friendly`. Create boolean `y_mb[m, u]` with `y_mb ≤ x_mobo[m]`, `y_mb ≤ x_cpu[u]`, `y_mb ≥ x_mobo[m] + x_cpu[u] − 1` whenever `c_mb ≠ 0` and add `c_mb · y_mb` to secondary terms.
+- **R13 and chassis balance:**
+  - Hard constraint: define single-part predicates `cpu_needs_c2(u)`, `gpu_needs_c2(g)`, and `mobo_needs_c2(m)` matching `rules.required_min_case_class(...) == 2`. For each triggering part, check whether the shop's eligible case list contains at least one compatible case of `case_class ≥ 2` (matching form factor / GPU length / cooler height / storage-mode bays). If yes, forbid `x_part + x_case[c] ≤ 1` for every case `c` with `case_class < 2`. If not, allow the pair and report R13 as `"warning"`.
+  - Objective term (`best_performance` and `upgrade_friendly` only; `0` in `best_value` above R13 minimum): let `hi_build` be a boolean indicator `1` iff at least one selected CPU, GPU, or motherboard triggers `required_min_case_class == 2`, and let `has_cc[k] = Σ x_case[c for case_class == k]` for `k ∈ {1, 2, 3}`. Given `req.budget_lkr`: if `budget_lkr ≥ CASE_HIGH_BUDGET_LKR` then `target = 3` when `hi_build = 1` else `2`; if `CASE_MID_BUDGET_LKR ≤ budget_lkr < CASE_HIGH_BUDGET_LKR` then `target = 2` (constant); else `target = 2` when `hi_build = 1` else `1`. Coefficient for `(k, target)` is `bonus_w · (min(k, target) − 1) − CASE_CLASS_PENALTY · max(0, target − k)`, where `bonus_w` is `CASE_CLASS_BONUS_BEST_PERF` (`15`) or `CASE_CLASS_BONUS_UPGRADE` (`30`), linearised with at most 3 boolean product variables `y_case[k] = hi_build ∧ has_cc[k]`.
 - Upgrade-Friendly: per-PSU term `round(UPGRADE_PSU_WEIGHT × min(psu_w, UPGRADE_PSU_CAP_W) / UPGRADE_PSU_CAP_W)`; per-CPU term `UPGRADE_SOCKET_WEIGHT` if its socket is in `CURRENT_SOCKETS`.
 
 **Styles.** Best Performance: maximise `suitability_int + secondary terms`. Best Value: first solve Best Performance for the same request to get `S*`; then require `suitability_int ≥ VALUE_FLOOR_PCT × S* / 100` and maximise `100 × suitability_int − VALUE_LAMBDA_PCT × price_int`, where `price_int = round(1000 × price / budget)`.
@@ -1141,7 +1180,7 @@ This section records what the two supplied files really contain. They are `PC_Sh
 | `supported_motherboard_form_factors` | `supported_form_factors` | `;`-separated list |
 | `max_GPU_length_mm`, `max_cooler_height_mm` | `max_gpu_length_mm`, `max_cooler_height_mm` | numeric |
 
-**Vocabulary to use everywhere (cooler and case columns already use it):** CPU and motherboard sockets `AM4`, `AM5`, `LGA1200`, `LGA1700`, `LGA1851`; form factors `ATX`, `EATX`, `Micro ATX`, `Mini ITX` (a motherboard's `form_factor` must use exactly these words); motherboard `board_class` integer `1` (Entry), `2` (Mainstream), `3` (High-End) with unknown strictly `None`/empty (never `0`); lists separated by `;`.
+**Vocabulary to use everywhere (cooler and case columns already use it):** CPU and motherboard sockets `AM4`, `AM5`, `LGA1200`, `LGA1700`, `LGA1851`; form factors `ATX`, `EATX`, `Micro ATX`, `Mini ITX` (a motherboard's `form_factor` must use exactly these words); motherboard `board_class` integer `1` (Entry), `2` (Mainstream), `3` (High-End) and case `case_class` integer `1` (Entry/Compact), `2` (Mainstream Mid-Tower), `3` (Enthusiast/Full-Tower), with unknown strictly `None`/empty (never `0`); lists separated by `;`.
 
 ### 23.3 What the files give, what can be derived, what is missing
 
@@ -1149,6 +1188,7 @@ This section records what the two supplied files really contain. They are `PC_Sh
 |---|---|---|---|
 | Cooler sockets, height, supported power | shop file | 25 / 25 | heights 110–165 mm; power 75–270 W |
 | Case form factors, GPU length, cooler height | shop file | 37 / 37 | GPU length 250–460 mm; cooler height 155–190 mm |
+| **Case `case_class`** | **derived strictly from physical specs (`derived_physical`, zero price/brand usage)** | **37 / 37** | `1` = Entry/Compact (`12`), `2` = Mainstream Mid-Tower (`18`), `3` = Enthusiast/Full-Tower (`7`); unknown critical spec (`supported_form_factors`, `max_gpu_length_mm`, or `max_cooler_height_mm`) → `None` (never `0`). Missing optional `drive_bays_3_5` does NOT invalidate `case_class` (preserves `SSD only` eligibility per Section 0 rule 9) |
 | Storage type, capacity, drive form | parsed from name | 37 / 37 | 15 HDD, 14 `m2_nvme`, 8 `sata_ssd`; 128 GB to 10 TB |
 | PSU rated wattage | parsed from name | 42 / 42 | 450 W to 1600 W |
 | RAM generation and capacity | parsed from name | 32 / 32 | 25 DDR5, 7 DDR4; 8 to 96 GB; no laptop memory |
@@ -1169,6 +1209,14 @@ This section records what the two supplied files really contain. They are `PC_Sh
 | `LGA1200` | `H410`, `H510` | `B460`, `B560` | `Z490`, `Z590` | `https://www.intel.com/content/www/us/en/products/platforms/details/rocket-lake-s.html` |
 
 *(Note: real Shop A and Shop B list `A620A` boards such as `ASROCK A620AM-HVS DDR5`, so `A620A` is explicitly mapped alongside `A620` to class `1`.)*
+
+**Deterministic physical specification → `case_class` classification rules (zero price or brand inputs; `[ASSUMPTION]`):**
+
+| `case_class` | Label | Deterministic Physical Rule (all 3 critical dimensions required; any `None` → `None`) | Real Distribution (37 unique / Shop A 35 / Shop B 36) | Sample Distribution (11 unique / Shop A 10 / Shop B 10) |
+|---|---|---|---|---|
+| `3` | Enthusiast / Full-Tower | `EATX` in `supported_form_factors` **AND** `max_gpu_length_mm ≥ 390` **AND** `max_cooler_height_mm ≥ 175` | `7` unique (`A: 7`, `B: 6`; all `3.5" ≥ 1`) | `2` unique (`A: 2`, `B: 1`; all `3.5" ≥ 1`) |
+| `2` | Mainstream Mid-Tower | Else if `ATX` in `supported_form_factors` **AND** `max_gpu_length_mm ≥ 360` **AND** `max_cooler_height_mm ≥ 160` | `18` unique (`A: 18`, `B: 18`; all `3.5" ≥ 1`) | `5` unique (`A: 4`, `B: 5`; `3`/`4` with `3.5" ≥ 1`) |
+| `1` | Entry / Compact | All other verified cases (Micro-ATX / Mini-ITX-only or compact ATX with GPU clearance `< 360 mm` or cooler clearance `< 160 mm`) | `12` unique (`A: 10`, `B: 12`; all `3.5" ≥ 1`) | `4` unique (`A: 4`, `B: 4`; `3`/`3` with `3.5" ≥ 1`) |
 | CPU socket | CPU family table | 42 / 42 | 24 AMD, 18 Intel; AM4, AM5, LGA1200, LGA1700, LGA1851 |
 | CPU cores, threads | name | AMD 23 / 24; Intel 0 / 18 | Intel names give cache and clock only: dataset or ARK |
 | CPU integrated graphics | `F` suffix = none (7 products); otherwise spec source | partial | do not infer "has iGPU" from a missing suffix alone |

@@ -14,7 +14,7 @@ Public API (Section 22.3):
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Literal, Optional
 
 from src import config, rules
 from src.models import Build, Part, Request
@@ -35,6 +35,21 @@ def target_board_class(cpu: Part, budget_lkr: int) -> int:
     if is_high_tier_cpu(cpu) and int(budget_lkr) >= config.BOARD_HIGH_BUDGET_LKR:
         return 3
     if rules.required_min_board_class(cpu) == 2:
+        return 2
+    return 1
+
+
+def target_case_class(
+    cpu: Optional[Part],
+    gpu: Optional[Part],
+    budget_lkr: int,
+    motherboard: Optional[Part] = None,
+) -> int:
+    """Return target case ``case_class`` (1, 2, or 3) for a build at ``budget_lkr`` (Sections 11.3 & 22.6)."""
+    req_min = rules.required_min_case_class(cpu=cpu, gpu=gpu, motherboard=motherboard)
+    if int(budget_lkr) >= config.CASE_HIGH_BUDGET_LKR and req_min >= 2:
+        return 3
+    if int(budget_lkr) >= config.CASE_MID_BUDGET_LKR or req_min >= 2:
         return 2
     return 1
 
@@ -185,6 +200,7 @@ def is_eligible(part: Part, req: Request) -> bool:
             sp.get("supported_form_factors") is None
             or sp.get("max_gpu_length_mm") is None
             or sp.get("max_cooler_height_mm") is None
+            or sp.get("case_class") is None
         ):
             return False
         if req.storage_mode == "ssd_hdd":

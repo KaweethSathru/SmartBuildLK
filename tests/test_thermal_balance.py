@@ -47,7 +47,7 @@ def _base_build(cpu: Part, cooler: Part, shop: str = "shop_a") -> Build:
             "psu": _make_part("psu", {"rated_wattage_w": 650}, shop=shop),
             "case": _make_part(
                 "case",
-                {"supported_form_factors": ("ATX", "Micro ATX"), "max_gpu_length_mm": 380, "max_cooler_height_mm": 170, "drive_bays_3_5": 2, "drive_bays_2_5": 2},
+                {"supported_form_factors": ("ATX", "Micro ATX"), "max_gpu_length_mm": 380, "max_cooler_height_mm": 170, "drive_bays_3_5": 2, "drive_bays_2_5": 2, "case_class": 2},
                 shop=shop,
             ),
         },

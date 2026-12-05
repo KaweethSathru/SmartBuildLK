@@ -641,6 +641,21 @@ with tab_bal:
             else:
                 st.success(tb_text)
 
+        r13_res = next(
+            (r for r in rec.rules_by_shop.get(active_shop, ()) if r.rule_id == "R13"),
+            None,
+        )
+        cb_text = explain.chassis_balance_note(active_build, active_req, r13_result=r13_res)
+        if cb_text:
+            st.divider()
+            st.subheader("Chassis Balance (Build Tier vs Case Class)")
+            if r13_res is not None and r13_res.status == "warning":
+                st.warning(cb_text)
+            elif r13_res is not None and r13_res.status == "fail":
+                st.error(cb_text)
+            else:
+                st.success(cb_text)
+
 with tab_shops:
     st.write(f"**Two-shop decision:** {rec.choice_reason}")
     shop_rows = []

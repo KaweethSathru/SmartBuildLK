@@ -147,6 +147,7 @@ def test_invalid_handmade_builds_caught_by_each_rule_r1_to_r10() -> None:
         ("R10", Build("shop_a", "ssd_only", {**good_parts, "hdd": by_name["SYN Seagate Barracuda-S 2TB 3.5in HDD"]})),
         ("R11", Build("shop_a", "ssd_only", {**good_parts, "motherboard": by_name["SYN ASUS PRIME A620M-S"]})),
         ("R12", Build("shop_a", "ssd_only", {**good_parts, "cpu": by_name["SYN AMD Ryzen S7 7800X3D"], "cooler": by_name["SYN ID-Cooling SE-S214"]})),
+        ("R13", Build("shop_a", "ssd_only", {**good_parts, "cpu": by_name["SYN AMD Ryzen S7 7800X3D"], "case": by_name["SYN Antec NX-S410"]})),
     ]
 
     for expected_rule, bad_build in faults:

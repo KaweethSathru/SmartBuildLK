@@ -92,8 +92,8 @@ def test_recommend_full_population_and_never_mixes_shops(sample_cats) -> None:
         # Never mixes shops
         assert res.build.shop == shop
         assert all(p.shop == shop for p in res.build.parts.values())
-        # All Recommendation panels populated (R1-R12)
-        assert len(rec.rules_by_shop[shop]) == 12
+        # All Recommendation panels populated (R1-R13)
+        assert len(rec.rules_by_shop[shop]) == 13
         assert all(r.status in ("pass", "warning") for r in rec.rules_by_shop[shop])
         assert rec.peak_w_by_shop[shop] > 0
         assert rec.psu_load_by_shop[shop][1] in ("green", "amber", "red")

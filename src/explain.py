@@ -103,6 +103,66 @@ def thermal_balance_note(
     )
 
 
+def chassis_balance_note(
+    build: Build,
+    req: Request,
+    r13_result: Optional[RuleResult] = None,
+) -> str:
+    """Plain-language chassis-balance note comparing build tier/power vs case ``case_class`` (Sections 8.4 & 13)."""
+    case = build.parts.get("case")
+    if case is None:
+        return ""
+    if r13_result is not None and r13_result.status in ("warning", "fail", "unverified"):
+        return r13_result.reason
+
+    cc_raw = case.specs.get("case_class")
+    if cc_raw is None:
+        return f"Chassis balance: case {case.name} has an unverified case_class."
+
+    cc = int(cc_raw)
+    cc_label = config.CASE_CLASS_LABELS.get(cc, f"Class {cc}")
+    max_gpu = case.specs.get("max_gpu_length_mm")
+    max_clr = case.specs.get("max_cooler_height_mm")
+    ffs = case.specs.get("supported_form_factors")
+    ff_text = ", ".join(ffs) if isinstance(ffs, (tuple, list)) else str(ffs or "unknown")
+    clearance_txt = (
+        f"up to {int(max_gpu)} mm GPUs and {int(max_clr)} mm air coolers ({ff_text})"
+        if max_gpu is not None and max_clr is not None
+        else f"({ff_text})"
+    )
+
+    cpu = build.parts.get("cpu")
+    gpu = build.parts.get("gpu")
+    mobo = build.parts.get("motherboard")
+    req_min = rules.required_min_case_class(cpu=cpu, gpu=gpu, motherboard=mobo)
+    target = scoring.target_case_class(cpu, gpu, req.budget_lkr, motherboard=mobo)
+
+    if cc >= 3:
+        return (
+            f"Chassis balance: {case.name} is a class {cc} ({cc_label}) chassis supporting {clearance_txt}, "
+            f"providing wide-body airflow and upgrade room for this LKR {req.budget_lkr:,} build."
+        )
+    if cc == 2 and target >= 3:
+        if req.style == "best_value":
+            return (
+                f"Chassis balance: {case.name} is a class 2 ({cc_label}) chassis supporting {clearance_txt}; "
+                f"Best Value style meets the R13 class {req_min} minimum without spending extra on a class 3 full tower."
+            )
+        return (
+            f"Chassis balance: {case.name} is a class 2 ({cc_label}) chassis supporting {clearance_txt}, "
+            f"keeping budget focused on core performance (target class {target} at LKR {req.budget_lkr:,})."
+        )
+    if cc == 2:
+        return (
+            f"Chassis balance: {case.name} is a class 2 ({cc_label}) chassis supporting {clearance_txt}, "
+            f"meeting the class {req_min} requirement for this build."
+        )
+    return (
+        f"Chassis balance: {case.name} is a class 1 ({cc_label}) chassis supporting {clearance_txt}, "
+        f"keeping costs low for this entry/compact build."
+    )
+
+
 def _ordinal(value: float | int) -> str:
     n = int(round(float(value)))
     if 11 <= (n % 100) <= 13:
@@ -290,12 +350,19 @@ def explain(rec: Recommendation) -> list[str]:
         (r for r in rec.rules_by_shop.get(chosen_shop, ()) if r.rule_id == "R12"),
         None,
     )
+    r13_res = next(
+        (r for r in rec.rules_by_shop.get(chosen_shop, ()) if r.rule_id == "R13"),
+        None,
+    )
     pb_note = platform_balance_note(build, req, r11_result=r11_res)
     if pb_note:
         lines.append(pb_note)
     tb_note = thermal_balance_note(build, req, r7_result=r7_res, r12_result=r12_res)
     if tb_note:
         lines.append(tb_note)
+    cb_note = chassis_balance_note(build, req, r13_result=r13_res)
+    if cb_note:
+        lines.append(cb_note)
 
     # 5. Storage mode (F15, exact Section 13 templates)
     ssd = build.parts.get("ssd")
@@ -427,7 +494,8 @@ def part_help_texts() -> dict[str, str]:
         ),
         "case": (
             "PC case: houses all components. It sets limits on supported motherboard form factors, maximum GPU length (mm), "
-            "maximum air-cooler height (mm), and verified 2.5-inch / 3.5-inch drive bays."
+            "maximum air-cooler height (mm), verified 2.5-inch / 3.5-inch drive bays, and physical chassis class "
+            "(Entry/Compact, Mainstream Mid-Tower, or Enthusiast/Full-Tower) checked under Rule R13."
         ),
         "ssd_vs_hdd": (
             "SSD vs HDD: an SSD is fast and silent, so every build uses at least a 250 GB SSD for the operating system and apps. "

@@ -82,6 +82,7 @@ GPU_VENDORS: tuple[str, ...] = ("nvidia", "amd")
 METRIC_TYPES: tuple[str, ...] = ("measured", "modelled", "estimated", "proxy")
 
 BOARD_CLASS_LABELS: dict[int, str] = {1: "Entry", 2: "Mainstream", 3: "High-End"}
+CASE_CLASS_LABELS: dict[int, str] = {1: "Entry / Compact", 2: "Mainstream Mid-Tower", 3: "Enthusiast / Full-Tower"}
 
 # Deterministic (socket, chipset) -> (board_class, official_source_url) lookup table (Section 23.3)
 _AM5_URL = "https://www.amd.com/en/products/processors/chipsets/am5.html"
@@ -296,6 +297,17 @@ BOARD_CLASS_BONUS_BEST_PERF: int = 25      # per class step up to target in best
 BOARD_CLASS_BONUS_UPGRADE: int = 45        # per class step up to target in upgrade_friendly [ASSUMPTION]
 BOARD_CLASS_BONUS_BEST_VALUE: int = 0      # best_value does not overpay above R11 min [ASSUMPTION]
 BOARD_CLASS_PENALTY: int = 30              # per class step below target (0 above R11 min in best_value) [ASSUMPTION]
+CASE_CLASS_3_MIN_GPU_MM: int = 390         # Class 3 Enthusiast/Full-Tower min max_gpu_length_mm (with EATX) [ASSUMPTION]
+CASE_CLASS_3_MIN_COOLER_MM: int = 175      # Class 3 wide-body min max_cooler_height_mm [ASSUMPTION]
+CASE_CLASS_2_MIN_GPU_MM: int = 360         # Class 2 Mainstream Mid-Tower min max_gpu_length_mm (with ATX) [ASSUMPTION]
+CASE_CLASS_2_MIN_COOLER_MM: int = 160      # Class 2 Mainstream Mid-Tower min max_cooler_height_mm [ASSUMPTION]
+CASE_HIGH_GPU_POWER_W: int = 250           # GPU board power threshold triggering R13 case_class >= 2 [ASSUMPTION]
+CASE_MID_BUDGET_LKR: int = 400000          # budget threshold for Class-2 mid-tower target [ASSUMPTION]
+CASE_HIGH_BUDGET_LKR: int = 700000         # budget threshold for Class-3 enthusiast chassis target [ASSUMPTION]
+CASE_CLASS_BONUS_BEST_PERF: int = 15       # per class step up to target in best_performance [ASSUMPTION]
+CASE_CLASS_BONUS_UPGRADE: int = 30         # per class step up to target in upgrade_friendly [ASSUMPTION]
+CASE_CLASS_BONUS_BEST_VALUE: int = 0       # best_value does not overpay above R13 min [ASSUMPTION]
+CASE_CLASS_PENALTY: int = 20               # per class step below target (0 above R13 min in best_value) [ASSUMPTION]
 UPGRADE_PSU_WEIGHT: int = 60               # [ASSUMPTION]
 UPGRADE_PSU_CAP_W: int = 850               # [ASSUMPTION]
 UPGRADE_SOCKET_WEIGHT: int = 20            # [ASSUMPTION]
@@ -332,7 +344,7 @@ CATALOGUE_SLOT_COLUMNS: dict[str, tuple[str, ...]] = {
             "recommended_psu_w"),
     "psu": ("rated_wattage_w",),
     "case": ("supported_form_factors", "max_gpu_length_mm", "max_cooler_height_mm",
-             "drive_bays_3_5", "drive_bays_2_5"),
+             "drive_bays_3_5", "drive_bays_2_5", "case_class"),
 }
 
 

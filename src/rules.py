@@ -1,9 +1,11 @@
-"""Pure compatibility rule checks R1-R12 and edit-dropdown filtering (Sections 9, 11.6, 22.3, 22.6, 22.10).
+"""Pure compatibility rule checks R1-R13 and edit-dropdown filtering (Sections 9, 11.6, 22.3, 22.6, 22.10).
 
 Pure functions only — no I/O, no UI.
 Public API (Section 22.3):
     required_min_board_class(cpu: Part) -> int
     required_min_cooler_w(cpu: Part) -> Optional[int]
+    required_min_case_class(cpu: Optional[Part] = None, gpu: Optional[Part] = None,
+                            motherboard: Optional[Part] = None) -> int
     check_build(build: Build, catalogue: list[Part] | None = None) -> list[RuleResult]
     compatible_parts(slot: str, build: Build, catalogue: list[Part]) -> list[Part]
 """
@@ -54,6 +56,41 @@ def required_min_cooler_w(cpu: Part) -> Optional[int]:
     if pw is not None and int(pw) >= config.COOLER_HIGH_CPU_POWER_W:
         return config.COOLER_HIGH_CPU_MIN_W
     return None
+
+
+def required_min_case_class(
+    cpu: Optional[Part] = None,
+    gpu: Optional[Part] = None,
+    motherboard: Optional[Part] = None,
+) -> int:
+    """Return minimum case ``case_class`` (1 or 2) required under Rule R13 (Section 9).
+
+    Returns ``2`` (Mainstream Mid-Tower) if:
+    - ``cpu`` is High-tier (tier 2 on any metric, or X3D / Ryzen 9 / Core i9 / Core Ultra 9); OR
+    - ``gpu`` is High-tier (tier 2 on any metric) or has ``board_power_w >= CASE_HIGH_GPU_POWER_W`` (250 W); OR
+    - ``motherboard`` has ``board_class == 3`` or ``form_factor == "EATX"``.
+    Otherwise returns ``1`` (Entry / Compact).
+    """
+    if cpu is not None:
+        for m_obj in cpu.metrics.values():
+            if m_obj.tier == 2:
+                return 2
+        if _HIGH_TIER_CPU_RE.search(cpu.name):
+            return 2
+    if gpu is not None:
+        for m_obj in gpu.metrics.values():
+            if m_obj.tier == 2:
+                return 2
+        bp = gpu.specs.get("board_power_w")
+        if bp is not None and int(bp) >= config.CASE_HIGH_GPU_POWER_W:
+            return 2
+    if motherboard is not None:
+        bc = motherboard.specs.get("board_class")
+        if bc is not None and int(bc) >= 3:
+            return 2
+        if motherboard.specs.get("form_factor") == "EATX":
+            return 2
+    return 1
 
 
 def _as_items(value: Any) -> tuple[str, ...] | None:
@@ -470,8 +507,96 @@ def _check_r12(build: Build, catalogue: Optional[list[Part]] = None) -> RuleResu
     )
 
 
+def _shop_has_qualifying_case_class(
+    build: Build,
+    catalogue: list[Part],
+    min_class: int,
+) -> bool:
+    """Return True if ``catalogue`` has >=1 eligible compatible case with ``case_class >= min_class``."""
+    mobo = build.parts.get("motherboard")
+    gpu = build.parts.get("gpu")
+    cooler = build.parts.get("cooler")
+    ssd = build.parts.get("ssd")
+
+    mobo_ff = mobo.specs.get("form_factor") if mobo is not None else None
+    gpu_len = gpu.specs.get("length_mm") if gpu is not None else None
+    cool_h = cooler.specs.get("cooler_height_mm") if cooler is not None else None
+    need_25 = ssd is not None and ssd.specs.get("storage_type") == "sata_ssd"
+    need_35 = build.storage_mode == "ssd_hdd" or "hdd" in build.parts
+
+    for c in catalogue:
+        if c.reference_only or c.shop != build.shop or c.slot != "case":
+            continue
+        cc = c.specs.get("case_class")
+        if cc is None or int(cc) < min_class:
+            continue
+        ffs = _as_items(c.specs.get("supported_form_factors"))
+        max_g = c.specs.get("max_gpu_length_mm")
+        max_c = c.specs.get("max_cooler_height_mm")
+        if ffs is None or max_g is None or max_c is None:
+            continue
+        if mobo_ff is not None and mobo_ff not in ffs:
+            continue
+        if gpu_len is not None and float(gpu_len) > float(max_g):
+            continue
+        if cool_h is not None and float(cool_h) > float(max_c):
+            continue
+        if need_25:
+            b25 = c.specs.get("drive_bays_2_5")
+            if b25 is None or int(b25) < 1:
+                continue
+        if need_35:
+            b35 = c.specs.get("drive_bays_3_5")
+            if b35 is None or int(b35) < 1:
+                continue
+        return True
+    return False
+
+
+def _check_r13(build: Build, catalogue: Optional[list[Part]] = None) -> RuleResult:
+    """R13: Chassis balance — case ``case_class`` vs build tier/power requirement (Section 9 & 22.6)."""
+    case = build.parts.get("case")
+    if case is None:
+        return RuleResult("R13", "unverified", "Cannot check chassis balance: case is missing.")
+    cc_raw = case.specs.get("case_class")
+    if cc_raw is None:
+        return RuleResult(
+            "R13", "unverified",
+            "Case class (case_class) is unknown because critical physical dimensions are missing.",
+        )
+
+    cc = int(cc_raw)
+    cc_label = config.CASE_CLASS_LABELS.get(cc, f"Class {cc}")
+    cpu = build.parts.get("cpu")
+    gpu = build.parts.get("gpu")
+    mobo = build.parts.get("motherboard")
+    req_min = required_min_case_class(cpu=cpu, gpu=gpu, motherboard=mobo)
+    req_label = config.CASE_CLASS_LABELS.get(req_min, f"Class {req_min}")
+
+    if cc >= req_min:
+        return RuleResult(
+            "R13", "pass",
+            f"Case {case.name} (class {cc} — {cc_label}) meets the minimum class {req_min} ({req_label}) chassis requirement.",
+        )
+
+    if catalogue is not None and not _shop_has_qualifying_case_class(build, catalogue, req_min):
+        shop_lbl = config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(build.shop, build.shop)
+        return RuleResult(
+            "R13", "warning",
+            f"Chassis balance warning: this build recommends at least a class {req_min} ({req_label}) case, "
+            f"but {shop_lbl} has no eligible compatible class {req_min}+ case in stock; "
+            f"using {case.name} (class {cc} — {cc_label}) fallback.",
+        )
+
+    return RuleResult(
+        "R13", "fail",
+        f"Chassis balance fail: this build requires at least a class {req_min} ({req_label}) case, "
+        f"but {case.name} is class {cc} ({cc_label}).",
+    )
+
+
 def check_build(build: Build, catalogue: Optional[list[Part]] = None) -> list[RuleResult]:
-    """Run all compatibility checks R1-R12 in order (Section 22.3)."""
+    """Run all compatibility checks R1-R13 in order (Section 22.3)."""
     return [
         _check_r1(build),
         _check_r2(build),
@@ -485,6 +610,7 @@ def check_build(build: Build, catalogue: Optional[list[Part]] = None) -> list[Ru
         _check_r10(build),
         _check_r11(build, catalogue=catalogue),
         _check_r12(build, catalogue=catalogue),
+        _check_r13(build, catalogue=catalogue),
     ]
 
 

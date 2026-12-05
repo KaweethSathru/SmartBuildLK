@@ -187,6 +187,42 @@ def lookup_board_class(
     return entry
 
 
+def derive_case_class(
+    supported_form_factors: Any,
+    max_gpu_length_mm: Optional[float | int],
+    max_cooler_height_mm: Optional[float | int],
+) -> Optional[int]:
+    """Derive case ``case_class`` (1=Entry/Compact, 2=Mainstream Mid-Tower, 3=Enthusiast/Full-Tower)
+    strictly from verified physical dimensions (zero price or brand inputs; Section 23.3).
+
+    Any missing critical dimension returns ``None`` (never ``0``). Drive bay counts are
+    intentionally not required so SSD-only eligibility is preserved when ``drive_bays_3_5`` is unknown.
+    """
+    if supported_form_factors is None or max_gpu_length_mm is None or max_cooler_height_mm is None:
+        return None
+    if isinstance(supported_form_factors, str):
+        ffs = {tok.strip() for tok in supported_form_factors.split(config.LIST_SEPARATOR) if tok.strip()}
+    else:
+        ffs = {str(tok).strip() for tok in supported_form_factors if str(tok).strip()}
+    if not ffs:
+        return None
+    gpu_mm = float(max_gpu_length_mm)
+    clr_mm = float(max_cooler_height_mm)
+    if (
+        "EATX" in ffs
+        and gpu_mm >= config.CASE_CLASS_3_MIN_GPU_MM
+        and clr_mm >= config.CASE_CLASS_3_MIN_COOLER_MM
+    ):
+        return 3
+    if (
+        "ATX" in ffs
+        and gpu_mm >= config.CASE_CLASS_2_MIN_GPU_MM
+        and clr_mm >= config.CASE_CLASS_2_MIN_COOLER_MM
+    ):
+        return 2
+    return 1
+
+
 def parse_motherboard(name: str) -> dict[str, Any]:
     """Derive motherboard chipset, socket, board_class, memory_type, and form_factor hint (Section 23.3)."""
     u = name.upper()
@@ -686,6 +722,11 @@ def build_shop_catalogue(
             row["supported_form_factors"] = str(r["supported_motherboard_form_factors"]).strip() if pd.notna(r["supported_motherboard_form_factors"]) else None
             row["max_gpu_length_mm"] = _clean_num(r["max_GPU_length_mm"], as_int=True)
             row["max_cooler_height_mm"] = _clean_num(r["max_cooler_height_mm"], as_int=True)
+            row["case_class"] = derive_case_class(
+                row["supported_form_factors"],
+                row["max_gpu_length_mm"],
+                row["max_cooler_height_mm"],
+            )
             # drive_bays_3_5 and drive_bays_2_5 stay None (manual entry Priority 4)
             row["spec_source"] = "shop_file"
             row["match_status"] = "partial"

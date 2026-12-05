@@ -299,9 +299,27 @@ def build_products(seed: int = config.RANDOM_SEED) -> list[dict[str, Any]]:
     for name, brand, watts, price, avail in _PSUS:
         products.append(_product("psu", name, brand, price, avail, {"rated_wattage_w": watts}))
     for name, brand, ffs, gpu_len, cool_h, b35, b25, price, avail in _CASES:
+        ff_set = {tok.strip() for tok in ffs.split(config.LIST_SEPARATOR) if tok.strip()} if ffs else set()
+        if not ff_set or gpu_len is None or cool_h is None:
+            case_class = None
+        elif (
+            "EATX" in ff_set
+            and float(gpu_len) >= config.CASE_CLASS_3_MIN_GPU_MM
+            and float(cool_h) >= config.CASE_CLASS_3_MIN_COOLER_MM
+        ):
+            case_class = 3
+        elif (
+            "ATX" in ff_set
+            and float(gpu_len) >= config.CASE_CLASS_2_MIN_GPU_MM
+            and float(cool_h) >= config.CASE_CLASS_2_MIN_COOLER_MM
+        ):
+            case_class = 2
+        else:
+            case_class = 1
         products.append(_product("case", name, brand, price, avail, {
             "supported_form_factors": ffs, "max_gpu_length_mm": gpu_len,
-            "max_cooler_height_mm": cool_h, "drive_bays_3_5": b35, "drive_bays_2_5": b25}))
+            "max_cooler_height_mm": cool_h, "drive_bays_3_5": b35, "drive_bays_2_5": b25,
+            "case_class": case_class}))
     products.sort(key=lambda p: _SLOT_ORDER.index(p["slot"]))   # stable: keeps table order
     _assign_shop_prices(products, rng)
     return products
