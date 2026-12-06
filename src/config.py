@@ -220,16 +220,24 @@ USE_PROFILES: dict[str, dict[str, Any]] = {
 GPU_REQUIRED_USES: tuple[str, ...] = ("gaming", "video_editing")
 GAMING_RESOLUTIONS: tuple[str, ...] = ("1080p", "1440p", "4K")
 GPU_PERCENTILE_FLOOR: dict[str, int] = {"1080p": 0, "1440p": 40, "4K": 60}
+GAMING_HIGH_RES_RAM_TARGET_GB: int = 32       # 1440p/4K (and high-budget 1080p) gaming RAM target [ASSUMPTION]
+GAMING_1080P_32GB_BUDGET_LKR: int = 450000    # 1080p gaming budget threshold raising RAM target to 32 GB [ASSUMPTION]
 
 MIN_METRIC_COVERAGE: float = 0.80          # [ASSUMPTION] 5.7, 8.1
 PROXY_MIN_SPEARMAN: float = 0.85           # [ASSUMPTION] 8.1
 KMEANS_MIN_FEATURE_COVERAGE: float = 0.90  # [ASSUMPTION] 7.1
 
 # ---------------------------------------------------------------------------
-# Storage (8.2, R10)
+# Storage (8.2, R10, 11.2, 11.3)
 # ---------------------------------------------------------------------------
 HDD_CREDIT: float = 0.5
 MIN_PRIMARY_SSD_GB: int = 250
+SSD_500GB_BUDGET_LKR: int = 350000         # Auto primary SSD floor -> 500 GB at/above this budget [ASSUMPTION]
+SSD_1TB_BUDGET_LKR: int = 650000           # Auto primary SSD floor -> 1000 GB at/above this budget [ASSUMPTION]
+SSD_2TB_BUDGET_LKR: int = 1200000          # Auto primary SSD floor -> 2000 GB at/above this budget [ASSUMPTION]
+NVME_PRIMARY_BONUS_BEST_PERF: int = 15     # soft M.2 NVMe preference in best_performance [ASSUMPTION]
+NVME_PRIMARY_BONUS_UPGRADE: int = 25       # soft M.2 NVMe preference in upgrade_friendly [ASSUMPTION]
+NVME_PRIMARY_BONUS_BEST_VALUE: int = 0     # best_value never overpays for NVMe over SATA [ASSUMPTION]
 
 # ---------------------------------------------------------------------------
 # Power (Section 10, R9)
@@ -310,6 +318,8 @@ CASE_CLASS_BONUS_BEST_VALUE: int = 0       # best_value does not overpay above R
 CASE_CLASS_PENALTY: int = 20               # per class step below target (0 above R13 min in best_value) [ASSUMPTION]
 UPGRADE_PSU_WEIGHT: int = 60               # [ASSUMPTION]
 UPGRADE_PSU_CAP_W: int = 850               # [ASSUMPTION]
+UPGRADE_RAM_WEIGHT: int = 20               # modest upgrade_friendly RAM headroom bonus up to 64 GB [ASSUMPTION]
+UPGRADE_RAM_CAP_GB: int = 64               # cap for upgrade_friendly RAM headroom bonus [ASSUMPTION]
 UPGRADE_SOCKET_WEIGHT: int = 20            # [ASSUMPTION]
 CURRENT_SOCKETS: tuple[str, ...] = ()      # empty = no socket bonus; maintainer sets from real lists
 LOCK_PENALTY: int = 150                    # per locked slot changed [ASSUMPTION]

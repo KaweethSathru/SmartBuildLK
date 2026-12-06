@@ -129,20 +129,21 @@ def test_real_7600x3d_at_525k_never_picks_boreas_e1_210_lite() -> None:
 
 
 def test_real_9800x3d_at_875k_selects_high_capacity_tower_cooler() -> None:
-    """LKR 875,000 Best Performance with AMD RYZEN 7 9800X3D selects a high-capacity 240-270W tower cooler."""
+    """LKR 875k (X3D + 32GB) and LKR 1,000k (9800X3D + 32GB) Best Performance select a 240-270W tower cooler."""
     cats = {s: data_loader.load_catalogue(s, "real") for s in config.SHOP_IDS}
-    req = Request(uses=("gaming",), resolution="1440p", budget_lkr=875000, style="best_performance")
-    rec = recommender.recommend(req, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
-    assert rec.chosen_shop is not None
-    build = rec.results_by_shop[rec.chosen_shop].build
-    assert build is not None
-    cooler = build.parts["cooler"]
-    assert "9800X3D" in build.parts["cpu"].name
-    assert int(cooler.specs["supported_power_w"]) >= 240
-    assert {r.rule_id: r.status for r in rec.rules_by_shop[rec.chosen_shop]}["R12"] == "pass"
+    for budget, expected_cpu_token in ((875000, "X3D"), (1000000, "9800X3D")):
+        req = Request(uses=("gaming",), resolution="1440p", budget_lkr=budget, style="best_performance")
+        rec = recommender.recommend(req, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
+        assert rec.chosen_shop is not None
+        build = rec.results_by_shop[rec.chosen_shop].build
+        assert build is not None
+        cooler = build.parts["cooler"]
+        assert expected_cpu_token in build.parts["cpu"].name
+        assert int(cooler.specs["supported_power_w"]) >= 240
+        assert {r.rule_id: r.status for r in rec.rules_by_shop[rec.chosen_shop]}["R12"] == "pass"
 
-    lines = explain.explain(rec)
-    assert any("Thermal balance:" in ln and "R12" in ln for ln in lines)
+        lines = explain.explain(rec)
+        assert any("Thermal balance:" in ln and "R12" in ln for ln in lines)
 
 
 def test_real_best_value_entry_cpu_allows_entry_cooler_and_high_budget_does_not_overpay() -> None:

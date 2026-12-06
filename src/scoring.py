@@ -8,7 +8,9 @@ Public API (Section 22.3):
     metrics_needed(req: Request) -> frozenset[str]
     is_eligible(part: Part, req: Request) -> bool
     targets_for(uses: tuple[str, ...]) -> tuple[int, int]
-    suitability(build: Build, uses: tuple[str, ...]) -> float
+    ram_target_for_request(req: Request) -> int
+    auto_min_primary_ssd_gb(req: Request) -> int
+    suitability(build: Build, uses: tuple[str, ...], req: Optional[Request] = None) -> float
     balance_indicator(cpu_pct: float, gpu_pct: float) -> tuple[Literal["balanced","gpu_limits","cpu_limits"], int]
 """
 from __future__ import annotations
@@ -213,7 +215,7 @@ def is_eligible(part: Part, req: Request) -> bool:
 
 
 def targets_for(uses: tuple[str, ...]) -> tuple[int, int]:
-    """Return ``(max_ram_target_gb, max_storage_target_gb)`` across ``uses`` (Section 8.2)."""
+    """Return base ``(max_ram_target_gb, max_storage_target_gb)`` across ``uses`` (Section 8.2)."""
     if not uses:
         raise ValueError("uses must not be empty")
     ram_target = max(int(_validate_use(u)["ram_target_gb"]) for u in uses)
@@ -221,7 +223,42 @@ def targets_for(uses: tuple[str, ...]) -> tuple[int, int]:
     return ram_target, storage_target
 
 
-def suitability(build: Build, uses: tuple[str, ...]) -> float:
+def ram_target_for_request(req: Request) -> int:
+    """Return resolution- and budget-aware RAM target (GB) for ``req`` (Sections 8.2 & 22.6).
+
+    Starts from ``targets_for(req.uses)[0]`` and raises to ``GAMING_HIGH_RES_RAM_TARGET_GB`` (32 GB)
+    when ``"gaming"`` is selected at ``1440p`` / ``4K``, or at ``1080p`` when
+    ``budget_lkr >= GAMING_1080P_32GB_BUDGET_LKR`` (450,000 LKR).
+    """
+    base_ram, _ = targets_for(req.uses)
+    target = base_ram
+    if "gaming" in req.uses:
+        if req.resolution in ("1440p", "4K"):
+            target = max(target, config.GAMING_HIGH_RES_RAM_TARGET_GB)
+        elif req.resolution == "1080p" and int(req.budget_lkr) >= config.GAMING_1080P_32GB_BUDGET_LKR:
+            target = max(target, config.GAMING_HIGH_RES_RAM_TARGET_GB)
+    return target
+
+
+def auto_min_primary_ssd_gb(req: Request) -> int:
+    """Return budget-aware minimum primary SSD capacity (GB) when ``req.ssd_size_gb is None`` (Sections 11.2 & 22.6).
+
+    Never overrides an explicit ``req.ssd_size_gb`` and never replaces the universal
+    ``MIN_PRIMARY_SSD_GB`` (250 GB) eligibility floor used by ``min_feasible_price`` / R10.
+    """
+    if req.ssd_size_gb is not None:
+        return int(req.ssd_size_gb)
+    budget = int(req.budget_lkr)
+    if budget >= config.SSD_2TB_BUDGET_LKR:
+        return 2000
+    if budget >= config.SSD_1TB_BUDGET_LKR:
+        return 1000
+    if budget >= config.SSD_500GB_BUDGET_LKR:
+        return 500
+    return config.MIN_PRIMARY_SSD_GB
+
+
+def suitability(build: Build, uses: tuple[str, ...], req: Optional[Request] = None) -> float:
     """Compute build suitability score in ``[0.0, 1.0]`` averaged over ``uses`` (Section 8.2)."""
     if not uses:
         raise ValueError("uses must not be empty")
@@ -239,7 +276,8 @@ def suitability(build: Build, uses: tuple[str, ...]) -> float:
     ssd_gb = float(ssd.specs["capacity_gb"])
     hdd_gb = float(hdd.specs["capacity_gb"]) if hdd is not None else 0.0
 
-    ram_target, storage_target = targets_for(uses)
+    base_ram_target, storage_target = targets_for(uses)
+    ram_target = ram_target_for_request(req) if req is not None else base_ram_target
     ram_suit = min(ram_gb / ram_target, 1.0)
     storage_suit = min((ssd_gb + config.HDD_CREDIT * hdd_gb) / storage_target, 1.0)
     gpu_included = gpu is not None

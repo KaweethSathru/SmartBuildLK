@@ -535,7 +535,7 @@ def update_recommendation_build(
 
     old_res = results.get(shop)
     try:
-        new_suit = round(scoring.suitability(updated_build, rec.request.uses), 6)
+        new_suit = round(scoring.suitability(updated_build, rec.request.uses, req=rec.request), 6)
     except ValueError:
         new_suit = old_res.suitability if old_res else None
 

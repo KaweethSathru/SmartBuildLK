@@ -268,6 +268,29 @@ def explain(rec: Recommendation) -> list[str]:
             f"The graphics card gets {gpu_share}% of your budget (LKR {gpu_price:,} out of LKR {budget_lkr:,}) "
             f"because you selected gaming{res_text}."
         )
+    if "gaming" in req.uses and "ram" in build.parts:
+        ram_target = scoring.ram_target_for_request(req)
+        base_gaming_ram = int(config.USE_PROFILES["gaming"]["ram_target_gb"])
+        if ram_target > base_gaming_ram:
+            ram_part = build.parts["ram"]
+            ram_gb = int(ram_part.specs["capacity_gb"])
+            ram_price = ram_part.price_lkr
+            ram_share = _pct_of(ram_price, budget_lkr)
+            if req.resolution in ("1440p", "4K"):
+                why_ram = f"{req.resolution} gaming"
+            else:
+                why_ram = f"1080p gaming at LKR {budget_lkr:,} (>= LKR {config.GAMING_1080P_32GB_BUDGET_LKR:,})"
+            if ram_gb >= ram_target:
+                lines.append(
+                    f"Memory target was raised to {ram_target} GB for {why_ram}, so the build includes "
+                    f"{ram_gb} GB RAM ({ram_share}% of your budget, LKR {ram_price:,})."
+                )
+            else:
+                lines.append(
+                    f"Memory target was raised to {ram_target} GB for {why_ram}, but within LKR {budget_lkr:,} "
+                    f"the build kept {ram_gb} GB RAM ({ram_share}% of your budget, LKR {ram_price:,}) "
+                    f"to prioritise processor and graphics card performance."
+                )
     if "video_editing" in req.uses and "cpu" in build.parts and "ram" in build.parts:
         cpu_p = build.parts["cpu"].price_lkr
         ram_p = build.parts["ram"].price_lkr
@@ -390,6 +413,25 @@ def explain(rec: Recommendation) -> list[str]:
             f"You chose SSD + HDD. The {ssd_gb} GB {ssd_kind} SSD keeps the system fast, "
             f"and the {hdd_gb} GB HDD adds cheap extra space for large files, for LKR {hdd.price_lkr:,}."
         )
+
+    # 5b. Auto primary SSD budget scaling explanation (Sections 11.2 & 13)
+    if req.ssd_size_gb is None and ssd is not None and ssd.specs.get("capacity_gb") is not None:
+        auto_min_ssd = scoring.auto_min_primary_ssd_gb(req)
+        if auto_min_ssd > config.MIN_PRIMARY_SSD_GB:
+            ssd_gb = int(ssd.specs["capacity_gb"])
+            ssd_kind = _ssd_kind_label(ssd.specs.get("storage_type"))
+            if ssd_gb >= auto_min_ssd:
+                lines.append(
+                    f"With Auto primary SSD sizing at LKR {budget_lkr:,}, the optimiser targeted at least "
+                    f"{auto_min_ssd} GB for the primary drive and selected a {ssd_gb} GB {ssd_kind} SSD "
+                    f"(LKR {ssd.price_lkr:,})."
+                )
+            else:
+                lines.append(
+                    f"With Auto primary SSD sizing at LKR {budget_lkr:,}, the optimiser targeted {auto_min_ssd} GB "
+                    f"but stepped down to a {ssd_gb} GB {ssd_kind} SSD (LKR {ssd.price_lkr:,}) to fit shop stock "
+                    f"and budget constraints."
+                )
 
     # 6. Metrics used & score provenance (proxy / estimated / modelled badges)
     cpu_part = build.parts.get("cpu")

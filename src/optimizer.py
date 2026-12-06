@@ -326,7 +326,8 @@ def _add_suitability_and_secondary(
     """Build integer suitability (0..1000), cooling, board-class, case-class, upgrade terms, and lock/edit penalties."""
     gpu_included = "gpu" in slots
     w_int = _integer_weights(req.uses, gpu_included=gpu_included)
-    ram_target, storage_target = scoring.targets_for(req.uses)
+    _, storage_target = scoring.targets_for(req.uses)
+    ram_target = scoring.ram_target_for_request(req)
 
     # CPU suitability integer term
     cpu_terms = []
@@ -521,7 +522,7 @@ def _add_suitability_and_secondary(
                         c_terms.append(delta * y_ck)
                 case_term = sum(c_terms) if c_terms else 0
 
-    # Upgrade-Friendly secondary terms (PSU headroom + current sockets)
+    # Upgrade-Friendly secondary terms (PSU headroom + current sockets + modest RAM headroom)
     upgrade_term: Any = 0
     if req.style == "upgrade_friendly":
         psu_bonus = sum(
@@ -534,7 +535,32 @@ def _add_suitability_and_secondary(
             for i, c in enumerate(eligible["cpu"])
             if c.specs.get("socket") in config.CURRENT_SOCKETS
         )
-        upgrade_term = psu_bonus + sock_bonus
+        ram_bonus = (
+            sum(
+                int(round(config.UPGRADE_RAM_WEIGHT * min(int(r.specs["capacity_gb"]), config.UPGRADE_RAM_CAP_GB) / config.UPGRADE_RAM_CAP_GB))
+                * x["ram"][i]
+                for i, r in enumerate(eligible["ram"])
+            )
+            if config.UPGRADE_RAM_WEIGHT > 0
+            else 0
+        )
+        upgrade_term = psu_bonus + sock_bonus + ram_bonus
+
+    # Soft primary M.2 NVMe preference (Sections 11.3 & 22.6; 0 in best_value)
+    if req.style == "best_value":
+        nvme_bonus = config.NVME_PRIMARY_BONUS_BEST_VALUE
+    elif req.style == "upgrade_friendly":
+        nvme_bonus = config.NVME_PRIMARY_BONUS_UPGRADE
+    else:
+        nvme_bonus = config.NVME_PRIMARY_BONUS_BEST_PERF
+    if nvme_bonus > 0:
+        nvme_terms = [
+            nvme_bonus * x["ssd"][i]
+            for i, s in enumerate(eligible["ssd"])
+            if s.specs.get("storage_type") == "m2_nvme"
+        ]
+        if nvme_terms:
+            case_term = case_term + sum(nvme_terms)
 
     # Soft locks & auto-fix edit penalties (Section 11.4, 11.5, 22.6)
     penalty_terms = []
@@ -829,37 +855,67 @@ def solve(
         if any(len(eligible[s]) == 0 for s in slots):
             continue
 
-        if req.style == "best_value":
-            # Step A: solve Best Performance to obtain S*
-            bp = _solve_once(
-                req, eligible, slots, shop, locks, edited,
-                max_deterministic_time=max_deterministic_time,
-                override_style="best_performance",
-            )
-            if bp is None:
-                continue
-            bp_status, _bp_build, s_star = bp
-            floor_int = (config.VALUE_FLOOR_PCT * s_star + 99) // 100  # ceiling of 60% * S*
-            bv = _solve_once(
-                req, eligible, slots, shop, locks, edited,
-                max_deterministic_time=max_deterministic_time,
-                suitability_floor_int=floor_int,
-                override_style="best_value",
-            )
-            if bv is None:
-                continue
-            bv_status, build, _s_val = bv
-            final_status = "optimal" if (bp_status == "optimal" and bv_status == "optimal") else "feasible"
-        else:
-            res = _solve_once(
-                req, eligible, slots, shop, locks, edited,
-                max_deterministic_time=max_deterministic_time,
-            )
-            if res is None:
-                continue
-            final_status, build, _s_val = res
+        # Budget-aware Auto primary SSD capacity floor with graceful descending step-down
+        # (never applied when user selected an explicit ssd_size_gb or edited the ssd slot)
+        ssd_floors: list[int] = [config.MIN_PRIMARY_SSD_GB]
+        if req.ssd_size_gb is None and (edited is None or "ssd" not in edited):
+            auto_min = scoring.auto_min_primary_ssd_gb(req)
+            if locks and "ssd" in locks and locks["ssd"].specs.get("capacity_gb") is not None:
+                auto_min = min(auto_min, int(locks["ssd"].specs["capacity_gb"]))
+            if auto_min > config.MIN_PRIMARY_SSD_GB:
+                avail_caps = sorted({int(s.specs["capacity_gb"]) for s in eligible["ssd"]}, reverse=True)
+                ssd_floors = []
+                if any(c >= auto_min for c in avail_caps):
+                    ssd_floors.append(auto_min)
+                ssd_floors.extend(c for c in avail_caps if c < auto_min)
+                if not ssd_floors:
+                    ssd_floors = [config.MIN_PRIMARY_SSD_GB]
 
-        exact_suit = scoring.suitability(build, req.uses)
+        solved_tuple: Optional[tuple[str, Build]] = None
+        for floor_gb in ssd_floors:
+            cand_ssds = [s for s in eligible["ssd"] if int(s.specs["capacity_gb"]) >= floor_gb]
+            if not cand_ssds:
+                continue
+            elig_step = {**eligible, "ssd": cand_ssds}
+            if req.style == "best_value":
+                # Step A: solve Best Performance to obtain S*
+                bp = _solve_once(
+                    req, elig_step, slots, shop, locks, edited,
+                    max_deterministic_time=max_deterministic_time,
+                    override_style="best_performance",
+                )
+                if bp is None:
+                    continue
+                bp_status, _bp_build, s_star = bp
+                floor_int = (config.VALUE_FLOOR_PCT * s_star + 99) // 100  # ceiling of 60% * S*
+                bv = _solve_once(
+                    req, elig_step, slots, shop, locks, edited,
+                    max_deterministic_time=max_deterministic_time,
+                    suitability_floor_int=floor_int,
+                    override_style="best_value",
+                )
+                if bv is None:
+                    continue
+                bv_status, build, _s_val = bv
+                final_status = "optimal" if (bp_status == "optimal" and bv_status == "optimal") else "feasible"
+                solved_tuple = (final_status, build)
+                break
+            else:
+                res = _solve_once(
+                    req, elig_step, slots, shop, locks, edited,
+                    max_deterministic_time=max_deterministic_time,
+                )
+                if res is None:
+                    continue
+                final_status, build, _s_val = res
+                solved_tuple = (final_status, build)
+                break
+
+        if solved_tuple is None:
+            continue
+
+        final_status, build = solved_tuple
+        exact_suit = scoring.suitability(build, req.uses, req=req)
         changes = _explain_changes(build, locks, edited)
         return SolveResult(
             status=final_status,  # type: ignore[arg-type]
