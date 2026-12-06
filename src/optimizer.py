@@ -321,9 +321,8 @@ def _add_suitability_and_secondary(
     cp_model.LinearExpr,
     cp_model.LinearExpr,
     cp_model.LinearExpr,
-    cp_model.LinearExpr,
 ]:
-    """Build integer suitability (0..1000), cooling, board-class, case-class, upgrade terms, and lock/edit penalties."""
+    """Build integer suitability (0..1000), cooling, board-class, case-class/NVMe terms, and lock/edit penalties."""
     gpu_included = "gpu" in slots
     w_int = _integer_weights(req.uses, gpu_included=gpu_included)
     _, storage_target = scoring.targets_for(req.uses)
@@ -384,9 +383,6 @@ def _add_suitability_and_secondary(
     if req.style == "best_value":
         cool_weight = config.COOLING_HEADROOM_WEIGHT_BEST_VALUE
         cap_weight = config.COOLER_CAPACITY_WEIGHT_BEST_VALUE
-    elif req.style == "upgrade_friendly":
-        cool_weight = config.COOLING_HEADROOM_WEIGHT_UPGRADE
-        cap_weight = config.COOLER_CAPACITY_WEIGHT_UPGRADE
     else:
         cool_weight = config.COOLING_HEADROOM_WEIGHT
         cap_weight = config.COOLER_CAPACITY_WEIGHT_BEST_PERF
@@ -423,12 +419,8 @@ def _add_suitability_and_secondary(
     # Motherboard platform-balance pairwise term y_mb[mobo, cpu] (Sections 11.3 & 22.6)
     # best_value uses bonus=0 and penalty=0 above R11 minimum so it never overpays
     board_term: Any = 0
-    if req.style in ("best_performance", "upgrade_friendly"):
-        bonus_w = (
-            config.BOARD_CLASS_BONUS_UPGRADE
-            if req.style == "upgrade_friendly"
-            else config.BOARD_CLASS_BONUS_BEST_PERF
-        )
+    if req.style == "best_performance":
+        bonus_w = config.BOARD_CLASS_BONUS_BEST_PERF
         board_terms = []
         for mi, mobo in enumerate(eligible["motherboard"]):
             bc = int(mobo.specs["board_class"])
@@ -450,12 +442,8 @@ def _add_suitability_and_secondary(
     # Chassis-balance case_class term (Sections 11.3 & 22.6)
     # best_value uses bonus=0 and penalty=0 above R13 minimum so it never overpays
     case_term: Any = 0
-    if req.style in ("best_performance", "upgrade_friendly"):
-        c_bonus_w = (
-            config.CASE_CLASS_BONUS_UPGRADE
-            if req.style == "upgrade_friendly"
-            else config.CASE_CLASS_BONUS_BEST_PERF
-        )
+    if req.style == "best_performance":
+        c_bonus_w = config.CASE_CLASS_BONUS_BEST_PERF
         c_pen = config.CASE_CLASS_PENALTY
 
         def _cc_coeff(cc: int, target: int) -> int:
@@ -522,37 +510,12 @@ def _add_suitability_and_secondary(
                         c_terms.append(delta * y_ck)
                 case_term = sum(c_terms) if c_terms else 0
 
-    # Upgrade-Friendly secondary terms (PSU headroom + current sockets + modest RAM headroom)
-    upgrade_term: Any = 0
-    if req.style == "upgrade_friendly":
-        psu_bonus = sum(
-            int(round(config.UPGRADE_PSU_WEIGHT * min(int(p.specs["rated_wattage_w"]), config.UPGRADE_PSU_CAP_W) / config.UPGRADE_PSU_CAP_W))
-            * x["psu"][i]
-            for i, p in enumerate(eligible["psu"])
-        )
-        sock_bonus = sum(
-            config.UPGRADE_SOCKET_WEIGHT * x["cpu"][i]
-            for i, c in enumerate(eligible["cpu"])
-            if c.specs.get("socket") in config.CURRENT_SOCKETS
-        )
-        ram_bonus = (
-            sum(
-                int(round(config.UPGRADE_RAM_WEIGHT * min(int(r.specs["capacity_gb"]), config.UPGRADE_RAM_CAP_GB) / config.UPGRADE_RAM_CAP_GB))
-                * x["ram"][i]
-                for i, r in enumerate(eligible["ram"])
-            )
-            if config.UPGRADE_RAM_WEIGHT > 0
-            else 0
-        )
-        upgrade_term = psu_bonus + sock_bonus + ram_bonus
-
     # Soft primary M.2 NVMe preference (Sections 11.3 & 22.6; 0 in best_value)
-    if req.style == "best_value":
-        nvme_bonus = config.NVME_PRIMARY_BONUS_BEST_VALUE
-    elif req.style == "upgrade_friendly":
-        nvme_bonus = config.NVME_PRIMARY_BONUS_UPGRADE
-    else:
-        nvme_bonus = config.NVME_PRIMARY_BONUS_BEST_PERF
+    nvme_bonus = (
+        config.NVME_PRIMARY_BONUS_BEST_VALUE
+        if req.style == "best_value"
+        else config.NVME_PRIMARY_BONUS_BEST_PERF
+    )
     if nvme_bonus > 0:
         nvme_terms = [
             nvme_bonus * x["ssd"][i]
@@ -585,7 +548,7 @@ def _add_suitability_and_secondary(
                 penalty_terms.append(-config.EDIT_PENALTY)
     penalty_term = sum(penalty_terms) if penalty_terms else 0
 
-    return suitability_int, cooling_term, board_term, case_term, upgrade_term, penalty_term
+    return suitability_int, cooling_term, board_term, case_term, penalty_term
 
 
 def _configure_solver(max_deterministic_time: float) -> cp_model.CpSolver:
@@ -676,7 +639,7 @@ def _solve_once(
     )
 
     model, x, total_price = _build_base_model(eff_req, eligible, slots, enforce_budget=True)
-    suitability_int, cooling_term, board_term, case_term, upgrade_term, penalty_term = _add_suitability_and_secondary(
+    suitability_int, cooling_term, board_term, case_term, penalty_term = _add_suitability_and_secondary(
         model, x, eligible, slots, eff_req, locks, edited,
     )
 
@@ -698,8 +661,6 @@ def _solve_once(
             + 100 * case_term
             + 100 * penalty_term
         )
-    elif style == "upgrade_friendly":
-        obj_expr = suitability_int + cooling_term + board_term + case_term + upgrade_term + penalty_term
     else:
         obj_expr = suitability_int + cooling_term + board_term + case_term + penalty_term
 

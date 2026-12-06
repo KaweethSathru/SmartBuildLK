@@ -236,7 +236,6 @@ SSD_500GB_BUDGET_LKR: int = 350000         # Auto primary SSD floor -> 500 GB at
 SSD_1TB_BUDGET_LKR: int = 650000           # Auto primary SSD floor -> 1000 GB at/above this budget [ASSUMPTION]
 SSD_2TB_BUDGET_LKR: int = 1200000          # Auto primary SSD floor -> 2000 GB at/above this budget [ASSUMPTION]
 NVME_PRIMARY_BONUS_BEST_PERF: int = 15     # soft M.2 NVMe preference in best_performance [ASSUMPTION]
-NVME_PRIMARY_BONUS_UPGRADE: int = 25       # soft M.2 NVMe preference in upgrade_friendly [ASSUMPTION]
 NVME_PRIMARY_BONUS_BEST_VALUE: int = 0     # best_value never overpays for NVMe over SATA [ASSUMPTION]
 
 # ---------------------------------------------------------------------------
@@ -291,18 +290,15 @@ BUDGET_START_ROUNDING_LKR: int = 10000     # 22.6: start at min rounded up to LK
 VALUE_FLOOR_PCT: int = 60
 VALUE_LAMBDA_PCT: int = 50                 # lambda = 0.50 [ASSUMPTION]
 COOLING_HEADROOM_WEIGHT: int = 20          # per 1000 suitability units in best_performance [ASSUMPTION]
-COOLING_HEADROOM_WEIGHT_UPGRADE: int = 60  # in upgrade_friendly [ASSUMPTION]
 COOLING_HEADROOM_WEIGHT_BEST_VALUE: int = 0  # best_value does not overpay above R7/R12 [ASSUMPTION]
 COOLING_HEADROOM_CAP: float = 1.3          # min(cooler_supported_W / CPU_power_W, 1.3) (11.3)
 COOLER_HIGH_CPU_MIN_W: int = 220           # R12 min tower-cooler rating for High/X3D/unlocked/>=105W CPUs [ASSUMPTION]
 COOLER_HIGH_CPU_POWER_W: int = 105         # R12 CPU sustained power threshold [ASSUMPTION]
 COOLER_CAPACITY_CAP_W: int = 270           # cap for CPU-neutral cooler capacity bonus [ASSUMPTION]
 COOLER_CAPACITY_WEIGHT_BEST_PERF: int = 30 # CPU-neutral cooler capacity bonus in best_performance [ASSUMPTION]
-COOLER_CAPACITY_WEIGHT_UPGRADE: int = 50   # CPU-neutral cooler capacity bonus in upgrade_friendly [ASSUMPTION]
 COOLER_CAPACITY_WEIGHT_BEST_VALUE: int = 0 # best_value does not overpay for extra capacity [ASSUMPTION]
 BOARD_HIGH_BUDGET_LKR: int = 700000        # budget threshold for class-3 board target [ASSUMPTION]
 BOARD_CLASS_BONUS_BEST_PERF: int = 25      # per class step up to target in best_performance [ASSUMPTION]
-BOARD_CLASS_BONUS_UPGRADE: int = 45        # per class step up to target in upgrade_friendly [ASSUMPTION]
 BOARD_CLASS_BONUS_BEST_VALUE: int = 0      # best_value does not overpay above R11 min [ASSUMPTION]
 BOARD_CLASS_PENALTY: int = 30              # per class step below target (0 above R11 min in best_value) [ASSUMPTION]
 CASE_CLASS_3_MIN_GPU_MM: int = 390         # Class 3 Enthusiast/Full-Tower min max_gpu_length_mm (with EATX) [ASSUMPTION]
@@ -313,15 +309,8 @@ CASE_HIGH_GPU_POWER_W: int = 250           # GPU board power threshold triggerin
 CASE_MID_BUDGET_LKR: int = 400000          # budget threshold for Class-2 mid-tower target [ASSUMPTION]
 CASE_HIGH_BUDGET_LKR: int = 700000         # budget threshold for Class-3 enthusiast chassis target [ASSUMPTION]
 CASE_CLASS_BONUS_BEST_PERF: int = 15       # per class step up to target in best_performance [ASSUMPTION]
-CASE_CLASS_BONUS_UPGRADE: int = 30         # per class step up to target in upgrade_friendly [ASSUMPTION]
 CASE_CLASS_BONUS_BEST_VALUE: int = 0       # best_value does not overpay above R13 min [ASSUMPTION]
 CASE_CLASS_PENALTY: int = 20               # per class step below target (0 above R13 min in best_value) [ASSUMPTION]
-UPGRADE_PSU_WEIGHT: int = 60               # [ASSUMPTION]
-UPGRADE_PSU_CAP_W: int = 850               # [ASSUMPTION]
-UPGRADE_RAM_WEIGHT: int = 20               # modest upgrade_friendly RAM headroom bonus up to 64 GB [ASSUMPTION]
-UPGRADE_RAM_CAP_GB: int = 64               # cap for upgrade_friendly RAM headroom bonus [ASSUMPTION]
-UPGRADE_SOCKET_WEIGHT: int = 20            # [ASSUMPTION]
-CURRENT_SOCKETS: tuple[str, ...] = ()      # empty = no socket bonus; maintainer sets from real lists
 LOCK_PENALTY: int = 150                    # per locked slot changed [ASSUMPTION]
 EDIT_PENALTY: int = 100000                 # user's edited part in auto-fix
 SUITABILITY_SCALE: int = 1000              # 22.6: integer suitability units

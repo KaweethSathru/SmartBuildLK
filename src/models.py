@@ -9,7 +9,7 @@ from typing import Any, Literal, Mapping, Optional
 
 Slot = Literal["cpu", "cooler", "motherboard", "ram", "ssd", "hdd", "gpu", "psu", "case"]
 StorageMode = Literal["ssd_only", "ssd_hdd"]          # UI labels: "SSD only", "SSD + HDD (Mixed)"
-Style = Literal["best_performance", "best_value", "upgrade_friendly"]
+Style = Literal["best_performance", "best_value"]
 Status = Literal["pass", "warning", "fail", "unverified"]
 ShopId = Literal["shop_a", "shop_b"]
 

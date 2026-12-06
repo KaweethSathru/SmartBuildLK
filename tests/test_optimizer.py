@@ -47,15 +47,14 @@ def test_determinism_two_runs_identical(sample_cats) -> None:
     assert {s: p.part_id for s, p in r1.build.parts.items()} == {s: p.part_id for s, p in r2.build.parts.items()}
 
 
-def test_styles_best_performance_vs_best_value_vs_upgrade_friendly(sample_cats) -> None:
+def test_styles_best_performance_vs_best_value(sample_cats) -> None:
     cat_a = sample_cats["shop_a"]
     base_kwargs = dict(uses=("gaming",), resolution="1080p", budget_lkr=450000, storage_mode="ssd_only")
 
     r_perf = optimizer.solve(Request(**base_kwargs, style="best_performance"), cat_a, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
     r_val = optimizer.solve(Request(**base_kwargs, style="best_value"), cat_a, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
-    r_upg = optimizer.solve(Request(**base_kwargs, style="upgrade_friendly"), cat_a, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
 
-    for res in (r_perf, r_val, r_upg):
+    for res in (r_perf, r_val):
         assert res.status == "optimal" and res.build is not None and res.suitability is not None
         assert all(rr.status in ("pass", "warning") for rr in rules.check_build(res.build))
 

@@ -106,8 +106,8 @@ def test_real_tight_450k_525k_builds_preserve_cpu_gpu_on_16gb() -> None:
         assert "prioritise processor and graphics card performance" in text
 
 
-def test_real_4k_1m_never_downgrades_gpu_for_64gb_and_upgrade_friendly_can_scale_at_flagship() -> None:
-    """4K best_performance at LKR 1M keeps RTX 5070 + 32 GB; upgrade_friendly with >160k surplus can pick 64 GB."""
+def test_real_4k_1m_and_1_5m_keep_32gb_without_gpu_downgrade() -> None:
+    """4K best_performance at LKR 1M keeps RTX 5070 + 32 GB and at LKR 1.5M keeps RTX 5080 + 32 GB."""
     cats = {
         "shop_a": data_loader.load_catalogue("shop_a", "real"),
         "shop_b": data_loader.load_catalogue("shop_b", "real"),
@@ -120,13 +120,11 @@ def test_real_4k_1m_never_downgrades_gpu_for_64gb_and_upgrade_friendly_can_scale
     assert "5070" in b_1m.parts["gpu"].name.upper()
     assert b_1m.parts["ram"].specs["capacity_gb"] == 32
 
-    # At LKR 1,700,000 in upgrade_friendly (ample surplus above 9800X3D + RTX 5080 + X870E + GT501),
-    # UPGRADE_RAM_WEIGHT=20 steps up to 64 GB without downgrading GPU or CPU
-    req_flag = Request(("gaming",), "4K", 1700000, style="upgrade_friendly")
-    rec_flag = recommender.recommend(req_flag, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
-    assert rec_flag.chosen_shop is not None
-    b_flag = rec_flag.results_by_shop[rec_flag.chosen_shop].build
-    assert b_flag is not None
-    assert "5080" in b_flag.parts["gpu"].name.upper()
-    assert "9800X3D" in b_flag.parts["cpu"].name.upper()
-    assert b_flag.parts["ram"].specs["capacity_gb"] == 64
+    req_15m = Request(("gaming",), "4K", 1500000, style="best_performance")
+    rec_15m = recommender.recommend(req_15m, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
+    assert rec_15m.chosen_shop is not None
+    b_15m = rec_15m.results_by_shop[rec_15m.chosen_shop].build
+    assert b_15m is not None
+    assert "5080" in b_15m.parts["gpu"].name.upper()
+    assert "9800X3D" in b_15m.parts["cpu"].name.upper()
+    assert b_15m.parts["ram"].specs["capacity_gb"] == 32

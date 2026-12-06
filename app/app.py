@@ -25,7 +25,6 @@ from src.models import REQUIRED_SLOTS, Build, Part, Recommendation, Request, Sho
 STYLE_LABELS: dict[str, str] = {
     "best_performance": "Best Performance",
     "best_value": "Best Value",
-    "upgrade_friendly": "Upgrade-Friendly",
 }
 TIER_NAMES: dict[int, str] = {0: "Entry", 1: "Mid", 2: "High"}
 STATUS_ICON: dict[str, str] = {

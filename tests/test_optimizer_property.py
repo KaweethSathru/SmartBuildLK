@@ -27,7 +27,7 @@ def _generate_60_requests(cat_a: list[Part], cat_b: list[Part]) -> list[Request]
         (("programming", "office"), None),
     ]
     modes = ("ssd_only", "ssd_hdd")
-    styles = ("best_performance", "best_value", "upgrade_friendly")
+    styles = ("best_performance", "best_value")
     budget_mults = (1.0, 1.5, 2.5)
     cpu_brands = ("any", "any", "intel", "amd")
     gpu_brands = ("any", "any", "nvidia", "amd")

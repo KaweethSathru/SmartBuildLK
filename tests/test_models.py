@@ -21,7 +21,7 @@ def test_type_aliases_exact() -> None:
     assert typing.get_args(models.Slot) == (
         "cpu", "cooler", "motherboard", "ram", "ssd", "hdd", "gpu", "psu", "case")
     assert typing.get_args(models.StorageMode) == ("ssd_only", "ssd_hdd")
-    assert typing.get_args(models.Style) == ("best_performance", "best_value", "upgrade_friendly")
+    assert typing.get_args(models.Style) == ("best_performance", "best_value")
     assert typing.get_args(models.Status) == ("pass", "warning", "fail", "unverified")
     assert typing.get_args(models.ShopId) == ("shop_a", "shop_b")
 
