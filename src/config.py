@@ -7,7 +7,7 @@ Do not rename a constant or change a default without recording it in DECISIONS.m
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 # ---------------------------------------------------------------------------
 # Data source and file paths (Section 5.8: only the file location changes)
@@ -21,6 +21,11 @@ INTERIM_DIR: Path = DATA_DIR / "interim"
 PROCESSED_DIR: Path = DATA_DIR / "processed"
 MANUAL_ENTRY_DIR: Path = DATA_DIR / "manual_entry"
 SAMPLE_DIR: Path = DATA_DIR / "sample"
+ASSETS_DIR: Path = PROJECT_ROOT / "assets"
+IMAGES_DIR: Path = ASSETS_DIR / "images"
+PRODUCT_IMAGES_DIR: Path = IMAGES_DIR / "products"
+PLACEHOLDER_IMAGES_DIR: Path = IMAGES_DIR / "placeholders"
+PRODUCT_IMAGES_MANIFEST_FILE: Path = MANUAL_ENTRY_DIR / "product_images.csv"
 MODELS_DIR: Path = PROJECT_ROOT / "models"
 REPORTS_DIR: Path = PROJECT_ROOT / "reports"
 
@@ -48,10 +53,24 @@ MARKET_REFERENCE_SET_FILE: Path = PROCESSED_DIR / "market_reference_set.csv"
 # Separate small fixture (< MIN_PARTS_FOR_KMEANS benchmark models) for the K-Means skip path (22.5)
 SAMPLE_SMALL_FIXTURE_FILE: Path = SAMPLE_DIR / "SYNTHETIC_DATA_small_fixture_catalogue.csv"
 
-SHOP_DISPLAY_NAMES: dict[str, dict[str, str]] = {
-    "real": {"shop_a": "Shop A", "shop_b": "Shop B"},
-    "sample": {"shop_a": "Sample Shop A", "shop_b": "Sample Shop B"},
+SHOP_DISPLAY_NAMES_REAL: dict[str, str] = {
+    "shop_a": "Gamestreet",
+    "shop_b": "MSK Computers",
 }
+SHOP_DISPLAY_NAMES_SAMPLE: dict[str, str] = {
+    "shop_a": "Sample Shop A",
+    "shop_b": "Sample Shop B",
+}
+SHOP_DISPLAY_NAMES: dict[str, dict[str, str]] = {
+    "real": SHOP_DISPLAY_NAMES_REAL,
+    "sample": SHOP_DISPLAY_NAMES_SAMPLE,
+}
+
+
+def shop_display_name(shop_id: str, data_source: Optional[str] = None) -> str:
+    """Return user-facing display name for ``shop_id`` under ``data_source`` (defaults to ``DATA_SOURCE``)."""
+    src = DATA_SOURCE if data_source is None else data_source
+    return SHOP_DISPLAY_NAMES.get(src, {}).get(shop_id, shop_id)
 
 # Labelling of synthetic data (Section 5.8, 22.5)
 SYNTHETIC_LABEL: str = "SYNTHETIC DATA"

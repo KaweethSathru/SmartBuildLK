@@ -267,13 +267,13 @@ def suitability(build: Build, uses: tuple[str, ...], req: Optional[Request] = No
     ram = build.parts.get("ram")
     ssd = build.parts.get("ssd")
     gpu = build.parts.get("gpu")
-    hdd = build.parts.get("hdd") if build.storage_mode == "ssd_hdd" else None
+    hdd = build.parts.get("hdd") if (build.storage_mode == "ssd_hdd" or ssd is None) else None
 
-    if cpu is None or ram is None or ssd is None:
-        raise ValueError("Build must contain cpu, ram, and ssd to compute suitability.")
+    if cpu is None or ram is None or (ssd is None and hdd is None):
+        raise ValueError("Build must contain cpu, ram, and at least one storage drive (ssd or hdd) to compute suitability.")
 
     ram_gb = float(ram.specs["capacity_gb"])
-    ssd_gb = float(ssd.specs["capacity_gb"])
+    ssd_gb = float(ssd.specs["capacity_gb"]) if ssd is not None else 0.0
     hdd_gb = float(hdd.specs["capacity_gb"]) if hdd is not None else 0.0
 
     base_ram_target, storage_target = targets_for(uses)

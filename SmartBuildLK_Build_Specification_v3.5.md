@@ -73,6 +73,12 @@ It is an **academic decision-support prototype** for first-time PC builders. It 
 ## 3. User inputs and flow
 
 ### 3.1 Inputs (selection widgets only)
+
+The dashboard provides two top-level build modes via a mode selector (default: **`Auto Build`**):
+- **`Auto Build` (default):** automated CP-SAT recommendation workflow (inputs and flow below, 100% unchanged).
+- **`Manual Build` (Custom PC Builder):** interactive custom component picker drawing from a deduplicated unified catalogue of both shops, with live `R1`–`R13` validation and side-by-side single-shop comparison with automatic compatible substitutes (see Section 3.4).
+
+#### Auto Build inputs
 | Input | Widget | Rule |
 |---|---|---|
 | Uses | multiselect | Gaming; Video Editing and Content Creation; Programming (incl. data science); Office Work; Education and Study; General Use. At least one. |
@@ -87,7 +93,7 @@ It is an **academic decision-support prototype** for first-time PC builders. It 
 
 Every build uses an air cooler, so there is no cooler-type input.
 
-### 3.2 Flow
+### 3.2 Flow (Auto Build)
 1. **Select needs** → only relevant options appear.
 2. **Select storage mode and budget.**
 3. **Auto Build** → run the optimiser for Shop A and Shop B, apply the two-shop rule.
@@ -97,9 +103,31 @@ Every build uses an air cooler, so there is no cooler-type input.
 7. **Export** PDF or CSV (parts, prices, shop, price date).
 
 ### 3.3 Features checklist
-F1 selection-box input only · F2 Auto Build in one click · F3 price + budget share per part · F4 two build styles (Best Performance / Best Value) · F5 edit any part from compatible choices (same shop) · F6 soft locks + Auto-fix · F7 compatibility pass/warning/fail with reason · F8 power-load panel · F9 performance-balance indicator · F10 two-shop comparison (other shop's build viewable) · F11 "what if" advice at next budget step · F12 plain-language explanations · F13 charts (budget split, price vs benchmark, shop price differences) · F14 PDF/CSV export · **F15 user-chosen storage mode (SSD only / SSD + HDD)** · **F16 air-cooler fit explanation (socket, height, power)**.
+F1 selection-box input only · F2 Auto Build in one click · F3 price + budget share per part · F4 two build styles (Best Performance / Best Value) · F5 edit any part from compatible choices (same shop) · F6 soft locks + Auto-fix · F7 compatibility pass/warning/fail with reason · F8 power-load panel · F9 performance-balance indicator · F10 two-shop comparison (other shop's build viewable) · F11 "what if" advice at next budget step · F12 plain-language explanations · F13 charts (budget split, price vs benchmark, shop price differences) · F14 PDF/CSV export · **F15 user-chosen storage mode (SSD only / SSD + HDD)** · **F16 air-cooler fit explanation (socket, height, power)** · **F17 Manual Build (Custom PC Builder) with unified two-shop catalogue, Smart Compatibility Filter toggle, free storage choice (SSD only / HDD only / SSD + HDD), and side-by-side two-shop comparison with inline compatible substitutes**.
 
 **Mandatory footer on every results view and export:** `Prices as of [date], from [shop]. Availability is not checked.`
+
+### 3.4 Manual Build mode (Custom PC Builder)
+Manual Build lets users pick components freely from a **unified, deduplicated two-shop catalogue** (`src/manual_builder.py`) and compare the finalised build across **Shop A** and **Shop B** side by side — **strictly single-shop per column, never mixing shops**:
+1. **Unified Part Picker (guided top-to-bottom slot order):**
+   `CPU` → `Motherboard` → `RAM` → `Air Cooler` → `GPU` *(optional: `"None (Use CPU Integrated Graphics)"`)* → `SSD` *(optional: `"None"`)* → `HDD` *(optional: `"None"`)* → `PSU` → `Case`.
+   - Products stocked by both shops are merged by normalised product name (`prices.normalize_product_name`, Section 23.4 — yielding 307 unique unified SKUs across the supplied real catalogues: 269 `[Both Shops]`, 18 `[Shop A only]`, 20 `[Shop B only]`).
+   - Each dropdown entry shows the product name, concise verified spec summary, LKR price (or `min–max` range across shops), and availability tag (`[Both Shops]`, `[Shop A only]`, `[Shop B only]`).
+   - **Live Partial-Build Summary Bar** (`summarize_partial_selection`, reusing `src/power.py`): displayed prominently above the component pickers and updated live as each part is chosen — showing **Estimated Total (LKR)** (`min`–`max` across shops), **Draws About (W) + Suggested PSU (W)** (`BASE_SYSTEM_W` once ≥1 part is chosen + CPU sustained power + GPU board power + `HDD_EXTRA_W`, mapped to the smallest standard PSU covering `PSU_RECOMMEND_MARGIN_PCT` [130%] and any selected GPU's `recommended_psu_w`), and **Parts Chosen** count.
+   - **Compact Per-Slot Search, Filters & Price Sorting** (`get_slot_filter_options`, `apply_slot_filters_and_sort`): each slot card includes a collapsed `"Filter & sort"` expander (showing active filter count and `"Showing X of Y"` badge) with **Search** (case-insensitive substring on name/brand), **Sort** (`Price: Low to High` default, `Price: High to Low`, `Name A–Z`), and 2–3 high-value slot filters (`CPU`: Brand, Socket; `Motherboard`: Brand, Socket, Chipset; `RAM`: Brand, DDR Type, Capacity; `Air Cooler`: Brand, Min TDP [180/220/250 W]; `GPU`: Brand, Vendor, VRAM; `SSD`: Brand, Capacity, Type; `HDD`: Brand, Capacity; `PSU`: Brand, Wattage; `Case`: Brand, Case Class). Composes cleanly on top of Smart Compatibility Filter (when ON) and **never silently drops an already-selected compatible part** when search/filters narrow the visible list (keeping the current pick pinned with an explicit caption).
+2. **Storage Freedom (no `Storage mode` toggle):**
+   - Both `SSD` and `HDD` dropdowns include `"None"`, allowing **SSD only**, **HDD only**, or **SSD + HDD** — requiring only that **at least one** storage drive (`SSD` or `HDD`) is selected.
+   - An HDD-only manual build verifies the case's 3.5" bay (`R10`) and displays a non-blocking informational `warning` tip recommending an SSD for faster OS boot and app loading (Auto Build's `R10` remains 100% unchanged).
+3. **Smart Compatibility Filter toggle (default ON) & Live Validation (`R1`–`R13`):**
+   - **ON:** filters subsequent dropdowns using `src/rules.py` logic against already-selected slots so incompatible parts are hidden before selection.
+   - **OFF (Free Mode):** all verified unified parts remain selectable in every slot, while live `R1`–`R13` checks show real-time `pass` / `warning` / `fail` / `unverified` feedback with plain-language reasons.
+4. **Optional Use-Case Selector:**
+   - Default `None (Compatibility & Price Only)`, or any single use from `USE_PROFILES` (with `Gaming resolution` if Gaming is selected) to unlock optional **Suitability Score** (`scoring.suitability`) and **CPU–GPU / Platform / Thermal / Chassis Balance** notes.
+5. **"Build & Compare Shops" — Single-Shop Resolution & Inline Substitutes:**
+   - Resolves the user's picks independently for **Shop A** and **Shop B** (never mixing shops):
+     - Stocked in that shop → exact `Part` and exact LKR price.
+     - Not stocked in that shop → clearly marked `"Not available in [Shop]"`, paired with an automatically recommended **best compatible same-shop substitute** (passing `R1`–`R13` with the rest of that shop's build, deterministically ranked by closest performance/spec match per slot then closest LKR price), plus an **inline substitute dropdown** inside that shop's column listing all compatible alternatives in that shop. Changing a substitute immediately recalculates that shop's total LKR price, savings vs the other shop, PSU load, `R1`–`R13` results, and balance notes.
+   - Displays a side-by-side comparison summary: Total LKR for Shop A vs Shop B, exact LKR savings (highlighting the cheaper complete shop), exact-match vs substituted part counts, live Power & PSU Load Meter, `R1`–`R13` checklist, Balance insights, and CSV/PDF export buttons for either shop's finalised build (with mandatory price-date footer and attributions).
 
 ---
 
@@ -130,8 +158,12 @@ smartbuildlk/
 │   ├── raw/          original datasets and shop price lists (never edited)
 │   ├── interim/      normalised and matched records
 │   ├── processed/    specs_master, benchmarks, catalogues, market_reference_set, reference builds
-│   ├── manual_entry/ templates and verified values for fields the shop files lack (Section 23.7)
+│   ├── manual_entry/ templates, verified specs (Section 23.7), and editable `product_images.csv` manifest
 │   └── sample/       synthetic development data (clearly labelled)
+├── assets/
+│   └── images/
+│       ├── placeholders/  clean local SVG fallback icons (`cpu.svg`, `motherboard.svg`, `ram.svg`, `air_cooler.svg`, `gpu.svg`, `ssd.svg`, `hdd.svg`, `psu.svg`, `case.svg`)
+│       └── products/      user-supplied local product images referenced from `product_images.csv`
 ├── notebooks/
 │   ├── 01_dataset_audit.ipynb
 │   ├── 02_cleaning_and_matching.ipynb
@@ -148,10 +180,12 @@ smartbuildlk/
 │   ├── reference_set.py     builds the market reference set from the two catalogues
 │   ├── tiers.py             percentile-band tiers (primary), K-Means comparison fit, tier lookup
 │   ├── scoring.py           percentiles, suitability, balance indicator
-│   ├── rules.py             R1–R10
+│   ├── rules.py             R1–R13
 │   ├── power.py
 │   ├── optimizer.py         CP-SAT model, styles, storage modes, locks, auto-fix
 │   ├── recommender.py       two-shop rule, budget list, what-if
+│   ├── manual_builder.py    unified two-shop catalogue, smart filter, per-shop resolution & substitute ranking
+│   ├── media.py             product image manifest loader, resolver (`assets/images/` + URLs + SVG fallbacks), coverage summary
 │   ├── explain.py           explanation templates
 │   └── export.py            PDF (ReportLab) and CSV
 ├── models/           saved scalers, K-Means comparison models (joblib), tier band edges, with the reference-set snapshot date
@@ -480,7 +514,8 @@ Pass if `cooler_supported_W ≥ CPU_power_W`; warning if between 80% and 100%; f
 - **Primary SSD:** a SATA SSD (`sata_ssd`, 2.5") needs ≥1 free 2.5" bay in the case. An M.2 NVMe SSD needs no bay.
 - **HDD (only in `SSD + HDD` mode):** an HDD (`hdd`, 3.5") needs ≥1 free 3.5" bay.
 - Bay counts are summed over all selected drives (one primary SSD + at most one HDD).
-- **Storage-mode consistency:** `SSD only` with an HDD present → **fail** ("SSD only mode was selected but the build contains an HDD"). `SSD + HDD` with no HDD present → **warning** with a reason (for example "No HDD fits within budget" or "This case has no verified 3.5-inch bay"); a build is never silently labelled `SSD + HDD` without an HDD. A build with an HDD but no primary SSD (or with a primary SSD smaller than `MIN_PRIMARY_SSD_GB`) → **fail**.
+- **Storage-mode consistency (Auto Build, default `allow_hdd_only=False`):** `SSD only` with an HDD present → **fail** ("SSD only mode was selected but the build contains an HDD"). `SSD + HDD` with no HDD present → **warning** with a reason (for example "No HDD fits within budget" or "This case has no verified 3.5-inch bay"); a build is never silently labelled `SSD + HDD` without an HDD. A build with an HDD but no primary SSD (or with a primary SSD smaller than `MIN_PRIMARY_SSD_GB`) → **fail**.
+- **Manual Build storage freedom (`allow_hdd_only=True`):** used exclusively by `src/manual_builder.py` (where no `Storage mode` toggle exists). Requires **at least one** storage drive (`ssd` or `hdd`; if both are absent → **fail**). If `ssd is None` and `hdd is not None`, verifies the case's `drive_bays_3_5 >= 1` (`fail` / `unverified` if lacking) and returns a **non-blocking `warning`** tip ("HDD-only storage fits this case's 3.5-inch bay(s); adding an SSD is strongly recommended for faster OS boot and app loading."). When an SSD is present, verifies `capacity_gb >= MIN_PRIMARY_SSD_GB` and 2.5"/3.5" bays as usual without emitting a storage-mode mismatch.
 - Result is **unverified** if a needed bay count is missing; such a case is excluded from automatic builds that need that bay type.
 
 ### R11 platform balance (motherboard `board_class`) **[ASSUMPTION]**
@@ -633,21 +668,23 @@ Add short beginner help text for each part type (including "SSD vs HDD" and "Wha
 
 | Area | Content |
 |---|---|
-| Input panel | Multiselect uses, budget select-slider, resolution dropdown (only if Gaming), brand dropdowns, **Storage mode dropdown (SSD only / SSD + HDD)**, primary-SSD-size dropdown, **HDD-size dropdown (only in SSD + HDD mode)**, build-style dropdown |
-| Build list | One row per slot (CPU, Cooler, Motherboard, RAM, Primary SSD, **HDD row only in SSD + HDD mode**, GPU, PSU, Case): part name, price, budget share, change dropdown, lock toggle; "n / N required selected" (N = 8 with a GPU, 7 without); running total; money left; shop name; storage-mode label |
-| Buttons | **Auto Build**, **Fix my build**, **Show the other shop's build**, **Export** (and "Accept SSD-only fallback" when 11.7 applies) |
+| Mode switcher | Top-level selector (`Auto Build` [default] / `Manual Build`) keeping Auto Build untouched as the landing experience |
+| Input panel (Auto Build) | Multiselect uses, budget select-slider, resolution dropdown (only if Gaming), brand dropdowns, **Storage mode dropdown (SSD only / SSD + HDD)**, primary-SSD-size dropdown, **HDD-size dropdown (only in SSD + HDD mode)**, build-style dropdown |
+| Build list (Auto Build) | One row per slot (CPU, Cooler, Motherboard, RAM, Primary SSD, **HDD row only in SSD + HDD mode**, GPU, PSU, Case): resolved thumbnail/SVG placeholder (`src/media.py`), part name, price, budget share, change dropdown, lock toggle; "n / N required selected" (N = 8 with a GPU, 7 without); running total; money left; shop display name (`config.shop_display_name`); storage-mode label |
+| Buttons (Auto Build) | **Auto Build**, **Fix my build**, **Show the other shop's build**, **Export** (and "Accept SSD-only fallback" when 11.7 applies) |
+| Manual Build view | Live Partial-Build Summary Bar (**Estimated Total (LKR)**, **Draws About (W) + Suggested PSU (W)**, **Parts Chosen**); guided unified part pickers (`CPU → Motherboard → RAM → Air Cooler → GPU [optional] → SSD [optional] → HDD [optional] → PSU → Case`) in compact cards with resolved thumbnails/SVG placeholders, collapsed per-slot `"Filter & sort"` expanders (Search, Price/Name Sort, 2–3 key slot filters, `"Showing X of Y"` count badge, preserving active selections) and `[Both Shops]` / `[Gamestreet only]` / `[MSK Computers only]` (or Sample) badges; **Smart Compatibility Filter** toggle (default ON); optional Use-Case selector; live `R1`–`R13` status bar; **Build & Compare Shops** side-by-side shop comparison with resolved thumbnails, total LKR savings, exact vs substituted counts, inline substitute dropdowns for unavailable parts, Power & PSU Load Meter, `R1`–`R13` checklist, Balance insights, and per-shop CSV/PDF export |
 | Panels | Compatibility (per rule R1–R13, coloured), Power load (green/amber/red), Performance, platform, thermal & chassis balance, Shop comparison |
 | Charts (Plotly) | Budget split bars, price vs benchmark by tier, budget vs suitability curve, shop price comparison |
 | Footer | "Prices as of [date], from [shop]. Availability is not checked." plus required dataset attributions and the note that tiers are relative to the two shops' stock |
 
-Use `st.session_state` for the current build, locks, storage mode and chosen shop. Keep a clean, simple layout aimed at beginners; show reasons next to every warning/fail.
+Use `st.session_state` for the current build, locks, storage mode, chosen shop, and Manual Build state (`manual_*` keys). Keep a clean, simple layout aimed at beginners; show reasons next to every warning/fail.
 
 ---
 
 ## 15. Export
 
-- **CSV:** one row per part: slot, part name, shop, price_lkr, budget_share, price date (HDD row only in `SSD + HDD` mode); plus the **storage mode**, total and money left.
-- **PDF (ReportLab):** title, selections (including storage mode), build table, compatibility results (R1–R13), power load, performance, platform, thermal & chassis balance, explanations, price-date footer, attributions.
+- **CSV:** one row per part: slot, part name, shop, price_lkr, budget_share, price date (HDD row only when present); plus the **storage mode** (or `HDD only (Manual Build)` when applicable), total and money left. Supports both Auto Build recommendations and finalised single-shop Manual Builds (via `manual_builder.to_recommendation`).
+- **PDF (ReportLab):** title, selections (including storage mode), build table, compatibility results (R1–R13), power load, performance, platform, thermal & chassis balance, explanations, price-date footer, attributions. Supports both Auto Build and Manual Build.
 
 ---
 
@@ -673,6 +710,8 @@ Write automated tests (`pytest`) and notebook evidence:
 | **Chassis balance (R13 & `case_class`)** | `case_class` derived strictly from physical specs (zero price/brand inputs): 37/37 real cases and 11/11 sample cases classified; missing critical case dimension stays `None` (`unverified`, excluded); missing optional `drive_bays_3_5` does NOT invalidate `case_class` in `ssd_only` mode; High-tier CPU, High-tier / `>= 250 W` GPU, or Class-3/EATX board rejects Class-1 case (`fail` standalone / when Class-2+ exists, `warning` only when shop lacks compatible Class-2+); LKR 500k+ builds pick Class-2 mid-towers and LKR 700k–1M+ `best_performance` builds upgrade to Class-3 enthusiast chassis (`ASUS TUF GAMING GT501`+) when headroom permits, while `best_value` never overpays above R13 minimum and LKR 150k–250k budget builds stay on Class-1 cases | Unit, optimiser, and live real-catalogue tests |
 | **Gaming RAM scaling (`ram_target_for_request`)** | `1080p` below `GAMING_1080P_32GB_BUDGET_LKR` keeps `16 GB` target; `1440p`/`4K` and `1080p >= 450k` raise target to `32 GB`; `suitability(build, uses, req)` matches CP-SAT integer `ram_suit` exactly; LKR 700k–1.2M real `1440p`/`4K` builds step up to `32 GB` DDR5 without downgrading GPUs or breaking `min_feasible_price` | Unit and live real-catalogue tests |
 | **Auto primary SSD scaling (`auto_min_primary_ssd_gb` & NVMe preference)** | `auto_min_primary_ssd_gb` scales `250 / 500 / 1000 / 2000 GB` across `SSD_500GB_BUDGET_LKR` / `SSD_1TB_BUDGET_LKR` / `SSD_2TB_BUDGET_LKR`; explicit `req.ssd_size_gb` overrides; `min_feasible_price` unaffected; graceful step-down when shop lacks larger SSDs; live real `ssd_hdd` builds scale 256 GB (250k) → 512 GB (500k) → 1 TB NVMe (875k–1M) → 2 TB NVMe (1.5M–2M) without downgrading GPU/CPU tiers | Unit and live real-catalogue tests |
+| **Manual Build & two-shop substitution (`src/manual_builder.py`)** | Unified catalogue deduplicates shared SKUs accurately (`307` unique real SKUs: `269` both, `18` A-only, `20` B-only); `summarize_partial_selection` computes live partial counts, min–max LKR totals, incremental `power.py`-aligned wattage (`BASE_SYSTEM_W` + CPU + GPU + `HDD_EXTRA_W`), and suggested PSU wattage (honouring 130% margin + GPU `recommended_psu_w`, `0` when empty); `get_slot_filter_options` & `apply_slot_filters_and_sort` verify search, per-slot filters across all 9 slots, price/name sort orders, composition with Smart Filter, and preservation of currently selected compatible parts; Smart Filter ON hides incompatible options while Filter OFF allows free picks with live `R1`–`R13` pass/warning/fail checks; storage freedom supports SSD-only, HDD-only (`R10` non-blocking warning tip with 3.5" bay check while Auto Build `R10` stays `fail`), and SSD+HDD (blocking zero storage); single-shop comparison never mixes shops, auto-substitutes compatible parts for shop-exclusive picks (e.g., `7800X3D`, `TOSHIBA` HDD) ranked deterministically, honours inline substitute overrides with live price/savings/rule recalculation, and exports valid CSV/PDF with mandatory footer; `app/app.py` AST purity and default Auto Build + Manual Build `AppTest` smoke tests remain 100% green | Unit, real-catalogue integration, and Streamlit `AppTest` tests |
+| **Shop display names & product media (`config.shop_display_name`, `src/media.py`)** | `config.shop_display_name` maps `shop_a`/`shop_b` to `Gamestreet`/`MSK Computers` for `real` and `Sample Shop A`/`Sample Shop B` for `sample` across `app/app.py`, `manual_builder.py`, `explain.py`, `export.py`, `recommender.py`, `optimizer.py`, and `rules.py` (keeping internal `ShopId` and CSV filenames unchanged); `data/manual_entry/product_images.csv` pre-populated with all 307 unique real SKUs and preserves manual edits on re-generation; all 9 local SVG placeholders exist under `assets/images/placeholders/`; `resolve_part_image` resolves valid local files & `http(s)://` URLs and falls back cleanly on missing/broken local paths; `image_coverage_summary` reports accurate custom vs placeholder counts; `app/app.py` AST purity and Auto/Manual `AppTest` checks pass | Unit (`test_media.py`) & `AppTest` tests |
 | Power estimate | Compare with published component power; test the 50 W allowance and the HDD extra | Assumptions and test cases |
 | Optimiser | 50–100 generated requests across uses, budgets, preferences, **both storage modes**; verify every output | **Zero rule violations, zero budget violations, zero storage-mode violations** |
 | Two-shop rule | Identical requests vs both shops; tolerances 0/2/5% | Decisions follow the rule; no mixed-shop build |
@@ -952,11 +991,14 @@ def required_min_board_class(cpu: Part) -> int: ...                             
 def required_min_cooler_w(cpu: Part) -> Optional[int]: ...                                # 9 (R12: COOLER_HIGH_CPU_MIN_W or None)
 def required_min_case_class(cpu: Optional[Part] = None, gpu: Optional[Part] = None,
                             motherboard: Optional[Part] = None) -> int: ...               # 9 (R13: 1 or 2)
-def check_build(build: Build, catalogue: list[Part] | None = None) -> list[RuleResult]: ...  # always returns R1..R13 in order
-def compatible_parts(slot: str, build: Build, catalogue: list[Part]) -> list[Part]: ...   # edit dropdowns (11.6)
+def check_build(build: Build, catalogue: list[Part] | None = None, *,
+                allow_hdd_only: bool = False) -> list[RuleResult]: ...                    # always returns R1..R13 in order
+def compatible_parts(slot: str, build: Build, catalogue: list[Part], *,
+                     allow_hdd_only: bool = False) -> list[Part]: ...                     # edit dropdowns (11.6)
 # power.py
 def estimate_peak_w(build: Build) -> int: ...
 def psu_load(build: Build) -> tuple[float, Literal["green","amber","red","fail"]]: ...
+def recommended_psu_for_watts(peak_w: int, gpu_recommended_psu_w: Optional[int] = None) -> int: ...
 def recommended_psu_w(build: Build) -> int: ...
 # optimizer.py
 def solve(req: Request, catalogue: list[Part], locks: dict[str, Part] | None = None,
@@ -968,6 +1010,46 @@ def budget_list(req: Request, cats: dict[ShopId, list[Part]]) -> list[int]: ...
 def what_if(req: Request, cats: dict[ShopId, list[Part]]) -> Recommendation: ...          # next budget step
 def fix_build(build: Build, edited: dict[str, Part], req: Request, catalogue: list[Part]) -> SolveResult: ...
 def ssd_only_fallback(req: Request, cats: dict[ShopId, list[Part]]) -> Optional[SolveResult]: ...
+# manual_builder.py (pure; Section 3.4)
+# Dataclasses: UnifiedPartOption, PartialBuildSummary, ShopSlotResolution, ManualShopComparison, ManualComparisonResult
+MANUAL_SLOT_ORDER: tuple[str, ...] = ("cpu", "motherboard", "ram", "cooler", "gpu", "ssd", "hdd", "psu", "case")
+def build_unified_catalogue(cats: dict[ShopId, list[Part]]) -> dict[str, list[UnifiedPartOption]]: ...
+def summarize_partial_selection(selection: Mapping[str, Optional[str]],
+                                unified: Mapping[str, list[UnifiedPartOption]]) -> PartialBuildSummary: ...
+def get_slot_filter_options(options: list[UnifiedPartOption], slot: Slot) -> dict[str, list[Any]]: ...
+def apply_slot_filters_and_sort(options: list[UnifiedPartOption], slot: Slot, *,
+                                search_query: str = "",
+                                filters: Optional[Mapping[str, Any]] = None,
+                                sort_by: Literal["price_asc", "price_desc", "name_asc"] = "price_asc") -> list[UnifiedPartOption]: ...
+def filter_unified_options(slot: str, selections: Mapping[str, str],
+                           unified: dict[str, list[UnifiedPartOption]],
+                           cats: dict[ShopId, list[Part]], *,
+                           smart_filter: bool = True) -> list[UnifiedPartOption]: ...
+def evaluate_partial_selection(selections: Mapping[str, str],
+                               unified: dict[str, list[UnifiedPartOption]],
+                               cats: dict[ShopId, list[Part]]) -> list[RuleResult]: ...
+def rank_substitutes(slot: str, target_part: Part, shop_build_parts: Mapping[str, Part],
+                     shop: ShopId, shop_catalogue: list[Part], *,
+                     allow_hdd_only: bool = True) -> list[Part]: ...
+def compare_manual_build(selections: Mapping[str, str],
+                         unified: dict[str, list[UnifiedPartOption]],
+                         cats: dict[ShopId, list[Part]], *,
+                         overrides_by_shop: Optional[Mapping[ShopId, Mapping[str, Part]]] = None,
+                         use_case: Optional[str] = None,
+                         resolution: Optional[Literal["1080p", "1440p", "4K"]] = None) -> ManualComparisonResult: ...
+def to_recommendation(comp: ManualComparisonResult, shop: ShopId) -> Recommendation: ...  # bridge for export.to_csv/to_pdf
+# config.py (display helper)
+def shop_display_name(shop_id: str, data_source: Optional[str] = None) -> str: ...        # "Gamestreet"/"MSK Computers" (real) or "Sample Shop A"/"Sample Shop B" (sample)
+# media.py (presentation-only image manifest & resolver)
+SLOT_PLACEHOLDER_FILENAMES: dict[str, str]                                                # cpu.svg, motherboard.svg, ram.svg, air_cooler.svg, gpu.svg, ssd.svg, hdd.svg, psu.svg, case.svg
+def placeholder_path(slot: str) -> Path: ...
+def load_image_manifest(path: Optional[Path] = None) -> dict[str, str]: ...               # graceful {} if manifest missing
+def resolve_part_image(slot: Slot, product_name: str,
+                       manifest: Optional[Mapping[str, str]] = None) -> tuple[str, bool]: ...  # (path_or_url, is_custom_image)
+def generate_image_manifest(unified: Mapping[str, list[Any]], path: Optional[Path] = None, *,
+                            overwrite: bool = False) -> Path: ...                         # preserves filled entries when overwrite=False
+def image_coverage_summary(unified: Mapping[str, list[Any]],
+                           manifest: Optional[Mapping[str, str]] = None) -> dict[str, Any]: ...
 # explain.py
 def explain(rec: Recommendation) -> list[str]: ...
 def platform_balance_note(build: Build, req: Request, r11_result: Optional[RuleResult] = None) -> str: ...  # 8.4, 13
@@ -978,7 +1060,7 @@ def to_csv(rec: Recommendation, path: str) -> None: ...
 def to_pdf(rec: Recommendation, path: str) -> None: ...
 ```
 
-`app.py` may call only `recommender`, `rules.compatible_parts` / `rules.check_build`, `power`, `scoring.balance_indicator`, `explain` and `export`.
+`app.py` may call only `data_loader`, `recommender`, `manual_builder`, `media`, `rules.compatible_parts` / `rules.check_build`, `power`, `scoring.balance_indicator`, `explain` and `export`.
 
 ### 22.4 Constants in `src/config.py` (defaults)
 
@@ -1047,6 +1129,7 @@ def to_pdf(rec: Recommendation, path: str) -> None: ...
 | `SOLVE_MAX_DETERMINISTIC_TIME` | 20 | 11, 22.6 |
 | `TEST_SOLVE_MAX_DETERMINISTIC_TIME` | 5 **[ASSUMPTION]** (used by the property tests) | 22.8 |
 | `DATA_SOURCE` | `"sample"` until real files exist; `"real"` otherwise | 5.8 |
+| `SHOP_DISPLAY_NAMES_REAL` / `SHOP_DISPLAY_NAMES_SAMPLE` | `{"shop_a": "Gamestreet", "shop_b": "MSK Computers"}` / `{"shop_a": "Sample Shop A", "shop_b": "Sample Shop B"}` (single-line toggleable via `config.shop_display_name`) | 12, 13, 14, 15 |
 
 ### 22.5 Synthetic sample data (the "size guide" used by Section 5.8)
 
@@ -1110,12 +1193,16 @@ Every CPU has `cpu_gaming` and `cpu_mt`, every GPU `gpu_gaming` and `gpu_compute
 
 ### 22.7 Dashboard layout and state
 
-- **Sidebar = input panel**, in this order: Uses, Gaming resolution (only if Gaming), Storage mode, Budget, CPU brand, GPU brand, Primary SSD size, HDD size (only in `SSD + HDD`), Build style, **Auto Build**.
-- **Main area, top to bottom:** SYNTHETIC DATA banner (if sample data), shop name and storage-mode label, build list, buttons (**Fix my build**, **Show the other shop's build**, **Export**, and **Accept SSD-only fallback** when 11.7 applies), then tabs: Compatibility, Power, Balance, Shops, Charts, Explanations, **Data coverage**. Footer last.
+- **Top-level Mode Switch:** `Build Mode` selector (`Auto Build` [default] / `Manual Build`). Defaulting to `Auto Build` keeps the automated recommendation landing page and all existing `AppTest` smoke assertions unchanged.
+- **Auto Build — Sidebar = input panel**, in this order: Uses, Gaming resolution (only if Gaming), Storage mode, Budget, CPU brand, GPU brand, Primary SSD size, HDD size (only in `SSD + HDD`), Build style, **Auto Build**.
+- **Auto Build — Main area, top to bottom:** SYNTHETIC DATA banner (if sample data), shop name and storage-mode label, build list, buttons (**Fix my build**, **Show the other shop's build**, **Export**, and **Accept SSD-only fallback** when 11.7 applies), then tabs: Compatibility, Power, Balance, Shops, Charts, Explanations, **Data coverage**. Footer last.
+- **Manual Build — Sidebar & Main area:**
+  - Sidebar holds **Smart Compatibility Filter** toggle (default ON), optional **Use-Case** selector (`None` or any `USE_PROFILES` key, plus Gaming resolution if Gaming), and **Clear / Reset Manual Build** button.
+  - Main area holds: (1) **Live Partial-Build Summary Bar** (`Estimated Total (LKR)`, `Draws About (W) + Suggested PSU (W)`, `Parts Chosen`); (2) Guided Unified Component Picker (`CPU → Motherboard → RAM → Air Cooler → GPU [optional] → SSD [optional] → HDD [optional] → PSU → Case`) in compact cards with collapsed per-slot `"Filter & sort"` expanders (Search, Price/Name Sort, 2–3 slot filters, `"Showing X of Y"` badge, preserving already-selected compatible parts), availability tags (`[Both Shops]`, `[Shop A only]`, `[Shop B only]`), spec summaries, and LKR price/range; (3) Live `R1`–`R13` compatibility status bar; (4) **Build & Compare Shops** side-by-side Shop A vs Shop B comparison showing Total LKR, exact savings, exact vs substituted counts, inline substitute dropdowns for any shop-unavailable slot, live Power & PSU Load Meter, `R1`–`R13` checklist, optional Suitability & Balance notes, and CSV/PDF export buttons for either shop's finalised build. Footer last.
 - **Options come from the catalogues:** the brand, SSD-size and HDD-size boxes list only values that exist among eligible parts (the supplied shops stock no AMD GPU, so the GPU-brand box shows Any and Nvidia). `SSD + HDD` stays selectable; while no case has a verified 3.5" bay the result is the explained SSD-only fallback (11.7).
 - **Data coverage tab:** per slot and shop, the number of products, the number eligible (all critical fields verified), and the number excluded with the missing field named (for example "33 GPUs excluded: length_mm and board_power_w missing").
 - **Required-slot counter:** `n / N required selected`, where N = 8 when a GPU is required and 7 otherwise.
-- **`st.session_state` keys:** `request`, `recommendation`, `chosen_shop`, `builds` (shop id → Build), `locks` (set of slots), `storage_mode`, `fallback_offer`, `last_changes`, `data_source`. The UI stores and displays; it never computes a rule, score or price.
+- **`st.session_state` keys:** Auto Build keys `request`, `recommendation`, `chosen_shop`, `builds` (shop id → Build), `locks` (set of slots), `storage_mode`, `fallback_offer`, `last_changes`, `data_source`; plus Manual Build keys `build_mode` (`"auto"` default / `"manual"`), `manual_selections`, `manual_smart_filter`, `manual_use_case`, `manual_resolution`, `manual_shop_overrides`, `manual_comparison`, and per-slot filter keys `manual_search_<slot>`, `manual_sort_<slot>`, `manual_flt_<slot>_<field>`. The UI stores and displays; it never computes a rule, score or price.
 
 ### 22.8 Tests and the "zero violations" harness
 

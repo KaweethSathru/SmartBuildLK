@@ -173,7 +173,7 @@ def _ordinal(value: float | int) -> str:
 
 
 def _shop_label(shop: ShopId) -> str:
-    return config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(shop, shop)
+    return config.shop_display_name(shop)
 
 
 def _fmt_num(val: float | int) -> str:

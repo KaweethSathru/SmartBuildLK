@@ -1,8 +1,8 @@
 """SmartBuildLK Streamlit dashboard (UI only — zero business rules; Sections 3, 14, 22.3, 22.7).
 
-Allowed service calls (Section 22.3): ``data_loader``, ``recommender``, ``rules``,
-``power``, ``scoring``, ``explain``, and ``export``. This file stores and displays state;
-it never computes compatibility rules, scores, or optimisation logic.
+Allowed service calls (Section 22.3): ``data_loader``, ``recommender``, ``manual_builder``,
+``media``, ``rules``, ``power``, ``scoring``, ``explain``, and ``export``. This file stores
+and displays state; it never computes compatibility rules, scores, or optimisation logic.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src import config, data_loader, explain, export, power, recommender, rules, scoring  # noqa: E402
+from src import config, data_loader, explain, export, manual_builder, media, power, recommender, rules, scoring  # noqa: E402
 from src.models import REQUIRED_SLOTS, Build, Part, Recommendation, Request, ShopId  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -53,7 +53,7 @@ SLOT_LABELS: dict[str, str] = {
 
 
 def _shop_label(shop: ShopId, source: str) -> str:
-    return config.SHOP_DISPLAY_NAMES.get(source, {}).get(shop, shop)
+    return config.shop_display_name(shop, source)
 
 
 def _fmt_size_gb(gb: int) -> str:
@@ -146,9 +146,21 @@ def _cached_budget_curve(
     return pts
 
 
+@st.cache_data(show_spinner=False)
+def _cached_unified_catalogue(source: str) -> dict[str, list[manual_builder.UnifiedPartOption]]:
+    cats = _load_catalogues(source)
+    return manual_builder.build_unified_catalogue(cats, data_source=source)
+
+
+@st.cache_data(show_spinner=False)
+def _load_image_manifest() -> dict[str, str]:
+    return media.load_image_manifest()
+
+
 def _init_session_state() -> None:
     """Initialise all required Section 22.7 ``st.session_state`` keys."""
     defaults = {
+        "build_mode": "auto",
         "request": None,
         "recommendation": None,
         "chosen_shop": None,
@@ -159,6 +171,14 @@ def _init_session_state() -> None:
         "last_changes": (),
         "data_source": config.DATA_SOURCE,
         "what_if_rec": None,
+        # Manual Build mode state (isolated from Auto Build)
+        "manual_selections": {},
+        "manual_smart_filter": True,
+        "manual_use_case": None,
+        "manual_resolution": "1080p",
+        "manual_shop_overrides": {"shop_a": {}, "shop_b": {}},
+        "manual_compared": False,
+        "manual_comparison": None,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -199,7 +219,520 @@ if source == "sample":
     st.warning(config.SYNTHETIC_BANNER_TEXT)
 
 # ---------------------------------------------------------------------------
-# Sidebar — Input Panel (exact Section 22.7 order; selection widgets only)
+# Top-Level Build Mode Selector (Auto Build default | Manual Build)
+# ---------------------------------------------------------------------------
+MODE_LABELS: dict[str, str] = {
+    "auto": "Auto Build",
+    "manual": "Manual Build",
+}
+SORT_LABELS: dict[str, str] = {
+    "price_asc": "Price: Low to High",
+    "price_desc": "Price: High to Low",
+    "name_asc": "Name: A-Z",
+}
+FILTER_LABELS: dict[str, str] = {
+    "brand": "Brand",
+    "socket": "Socket",
+    "chipset": "Chipset",
+    "ddr_generation": "DDR Type",
+    "capacity_gb": "Capacity",
+    "min_tdp_w": "Min TDP",
+    "gpu_vendor": "Vendor",
+    "vram_gb": "VRAM",
+    "storage_type": "Type",
+    "rated_wattage_w": "Wattage",
+    "case_class": "Case Class",
+}
+SLOT_PLURALS: dict[str, str] = {
+    "cpu": "CPUs",
+    "motherboard": "motherboards",
+    "ram": "RAM kits",
+    "cooler": "air coolers",
+    "gpu": "GPUs",
+    "ssd": "SSDs",
+    "hdd": "HDDs",
+    "psu": "PSUs",
+    "case": "cases",
+}
+
+
+def _fmt_filter_val(fkey: str, val: object) -> str:
+    if val is None:
+        return "Any"
+    if fkey == "capacity_gb":
+        return _fmt_size_gb(int(val))  # type: ignore[arg-type]
+    if fkey == "vram_gb":
+        return f"{int(val)} GB"  # type: ignore[arg-type]
+    if fkey == "rated_wattage_w":
+        return f"{int(val)} W"  # type: ignore[arg-type]
+    if fkey == "min_tdp_w":
+        return f">= {int(val)} W"  # type: ignore[arg-type]
+    if fkey == "case_class":
+        cc = int(val)  # type: ignore[arg-type]
+        return f"Class {cc} ({config.CASE_CLASS_LABELS.get(cc, '')})"
+    if fkey == "storage_type":
+        return "M.2 NVMe" if val == "m2_nvme" else '2.5" SATA SSD'
+    if fkey == "gpu_vendor":
+        s = str(val).lower()
+        return "AMD" if s == "amd" else s.title()
+    return str(val)
+
+
+def _clear_slot_filter_state(slot: str) -> None:
+    """Clear search, sort, and attribute filter session keys for one manual slot."""
+    st.session_state.pop(f"manual_search_{slot}", None)
+    st.session_state.pop(f"manual_sort_{slot}", None)
+    for fkey in manual_builder.SLOT_FILTER_KEYS.get(slot, ()):
+        st.session_state.pop(f"manual_flt_{slot}_{fkey}", None)
+
+with st.sidebar:
+    build_mode = st.radio(
+        "Build Mode",
+        options=["auto", "manual"],
+        index=0 if st.session_state.build_mode == "auto" else 1,
+        format_func=lambda m: MODE_LABELS[m],
+        horizontal=True,
+    )
+    st.session_state.build_mode = build_mode
+    st.divider()
+
+
+def _render_manual_build(cats: dict[ShopId, list[Part]], source: str) -> None:
+    """Render the Manual Build (Custom PC Builder) sidebar and main dashboard (Section 3.4)."""
+    unified = _cached_unified_catalogue(source)
+    img_manifest = _load_image_manifest()
+    shop_a_lbl = _shop_label("shop_a", source)
+    shop_b_lbl = _shop_label("shop_b", source)
+
+    with st.sidebar:
+        st.header("Manual Build Settings")
+        smart_filter = st.toggle(
+            "Smart Compatibility Filter",
+            value=bool(st.session_state.manual_smart_filter),
+            help="ON: hide parts incompatible with your current picks. OFF: pick freely with live R1-R13 warnings/errors.",
+        )
+        st.session_state.manual_smart_filter = smart_filter
+        if smart_filter:
+            st.caption("Smart Filter ON: dropdowns show verified compatible parts.")
+        else:
+            st.caption("Free Mode (Filter OFF): all catalogue parts are selectable; live R1-R13 checks flag any issues.")
+
+        use_opts: list[Optional[str]] = [None] + list(config.USE_PROFILES.keys())
+        cur_use = st.session_state.manual_use_case
+        use_case = st.selectbox(
+            "Optional Use Case (for Suitability & Balance)",
+            options=use_opts,
+            index=use_opts.index(cur_use) if cur_use in use_opts else 0,
+            format_func=lambda u: "None (Compatibility & Price Only)" if u is None else config.USE_PROFILES[u]["label"],
+        )
+        st.session_state.manual_use_case = use_case
+
+        manual_resolution: Optional[Literal["1080p", "1440p", "4K"]] = None
+        if use_case == "gaming":
+            res_opts = list(config.GAMING_RESOLUTIONS)
+            cur_res = st.session_state.manual_resolution
+            manual_resolution = st.selectbox(
+                "Gaming resolution",
+                options=res_opts,
+                index=res_opts.index(cur_res) if cur_res in res_opts else 0,
+                key="manual_gaming_resolution",
+            )  # type: ignore[assignment]
+            st.session_state.manual_resolution = manual_resolution
+
+        if st.button("Reset Manual Build", width="stretch"):
+            st.session_state.manual_selections = {}
+            st.session_state.manual_shop_overrides = {"shop_a": {}, "shop_b": {}}
+            st.session_state.manual_compared = False
+            st.session_state.manual_comparison = None
+            for slot in manual_builder.MANUAL_SLOT_ORDER:
+                st.session_state.pop(f"manual_pick_{slot}", None)
+                _clear_slot_filter_state(slot)
+            st.rerun()
+
+    st.subheader("Manual Build — Custom PC Builder")
+    st.caption(
+        "Pick parts freely from the unified two-shop catalogue (no Storage Mode toggle — choose SSD only, HDD only, or SSD + HDD). "
+        f"Then compare {shop_a_lbl} vs {shop_b_lbl} side by side with automatic compatible substitutes for shop-exclusive parts."
+    )
+
+    # Placeholder at the top for the Live Partial-Build Summary Bar (populated right after pickers for instant single-pass updates)
+    summary_bar_slot = st.container()
+
+    # 1. Guided unified part pickers in compact bordered cards (Section 3.4 order)
+    selections: dict[str, str] = dict(st.session_state.manual_selections)
+    prev_selections = dict(selections)
+
+    pick_cols = st.columns(2)
+    optional_placeholders = {
+        "gpu": "None (Use CPU Integrated Graphics)",
+        "ssd": "None",
+        "hdd": "None",
+    }
+
+    for idx_i, slot in enumerate(manual_builder.MANUAL_SLOT_ORDER):
+        col = pick_cols[idx_i % 2]
+        compat_opts = manual_builder.filter_unified_options(
+            slot,
+            selections,
+            unified,
+            cats,
+            smart_filter=smart_filter,
+        )
+        compat_map = {o.key: o for o in compat_opts}
+        placeholder = optional_placeholders.get(slot, f"— Select {SLOT_LABELS[slot]} —")
+
+        cur_key = selections.get(slot)
+        if cur_key not in compat_map:
+            cur_key = None
+            selections.pop(slot, None)
+
+        filter_choices = manual_builder.get_slot_filter_options(compat_opts, slot)
+        fkeys = manual_builder.SLOT_FILTER_KEYS.get(slot, ("brand",))
+
+        # Sanitise stale per-slot filter values if Smart Filter narrowed options
+        for fkey in fkeys:
+            fk_state = f"manual_flt_{slot}_{fkey}"
+            if fk_state in st.session_state and st.session_state[fk_state] is not None:
+                if st.session_state[fk_state] not in filter_choices.get(fkey, []):
+                    st.session_state[fk_state] = None
+
+        # Count active filters from current widget state for the expander label
+        pre_search = str(st.session_state.get(f"manual_search_{slot}", "") or "")
+        pre_active = (1 if pre_search.strip() else 0) + sum(
+            1 for fkey in fkeys if st.session_state.get(f"manual_flt_{slot}_{fkey}") is not None
+        )
+        exp_label = f"Filter & sort ({pre_active} active)" if pre_active > 0 else "Filter & sort"
+        slot_title = f"{idx_i + 1}. {SLOT_LABELS[slot]}" + (" (Optional)" if slot in optional_placeholders else "")
+
+        with col.container(border=True):
+            header_slot = st.container()
+
+            with st.expander(exp_label, expanded=False):
+                fc1, fc2 = st.columns([1.4, 1.0])
+                search_q = fc1.text_input(
+                    "Search",
+                    placeholder="Search name or brand...",
+                    key=f"manual_search_{slot}",
+                )
+                sort_by = fc2.selectbox(
+                    "Sort",
+                    options=list(SORT_LABELS.keys()),
+                    format_func=lambda s: SORT_LABELS[s],
+                    key=f"manual_sort_{slot}",
+                )
+
+                active_flts: dict[str, object] = {}
+                if fkeys:
+                    f_cols = st.columns(len(fkeys))
+                    for fc, fkey in zip(f_cols, fkeys):
+                        f_opts: list[object] = [None] + list(filter_choices.get(fkey, []))
+                        f_val = fc.selectbox(
+                            FILTER_LABELS.get(fkey, fkey),
+                            options=f_opts,
+                            format_func=lambda v, fk=fkey: _fmt_filter_val(fk, v),
+                            key=f"manual_flt_{slot}_{fkey}",
+                        )
+                        if f_val is not None:
+                            active_flts[fkey] = f_val
+
+                cur_active_cnt = (1 if search_q.strip() else 0) + len(active_flts)
+                if cur_active_cnt > 0 or sort_by != "price_asc":
+                    if st.button("Clear", key=f"manual_clear_flt_{slot}"):
+                        _clear_slot_filter_state(slot)
+                        st.rerun()
+
+            shown_opts = manual_builder.apply_slot_filters_and_sort(
+                compat_opts,
+                slot,
+                search_query=search_q,
+                filters=active_flts,
+                sort_by=sort_by,  # type: ignore[arg-type]
+            )
+            pinned_current = (
+                cur_key is not None
+                and cur_key in compat_map
+                and all(o.key != cur_key for o in shown_opts)
+            )
+            dropdown_opts = ([compat_map[cur_key]] + shown_opts) if pinned_current else shown_opts
+            opt_map = {o.key: o for o in dropdown_opts}
+            option_keys: list[Optional[str]] = [None] + list(opt_map.keys())
+
+            with header_slot:
+                h_img, h_left, h_right = st.columns([0.45, 1.35, 1.0])
+                active_name = compat_map[cur_key].name if (cur_key is not None and cur_key in compat_map) else ""
+                img_src, _ = media.resolve_part_image(slot, active_name, img_manifest)
+                h_img.image(img_src, width=40)
+                h_left.markdown(f"**{slot_title}**")
+                count_txt = f"Showing {len(shown_opts)} of {len(compat_opts)} {SLOT_PLURALS[slot]}"
+                if pinned_current:
+                    count_txt += " (current selection kept visible)"
+                h_right.caption(count_txt)
+
+            wkey = f"manual_pick_{slot}"
+            if wkey in st.session_state and st.session_state[wkey] not in option_keys:
+                st.session_state[wkey] = cur_key if cur_key in option_keys else None
+
+            chosen_key = st.selectbox(
+                slot_title,
+                options=option_keys,
+                index=option_keys.index(cur_key) if cur_key in option_keys else 0,
+                format_func=lambda k, m=opt_map, ph=placeholder: ph if k is None else m[k].display_label,
+                key=wkey,
+                label_visibility="collapsed",
+            )
+            if chosen_key is None:
+                selections.pop(slot, None)
+            else:
+                selections[slot] = chosen_key
+
+    # Sync updated selections and clear stale overrides for any changed slot
+    if selections != prev_selections:
+        for slot in manual_builder.MANUAL_SLOT_ORDER:
+            if selections.get(slot) != prev_selections.get(slot):
+                for s_id in ("shop_a", "shop_b"):
+                    st.session_state.manual_shop_overrides.setdefault(s_id, {}).pop(slot, None)
+        st.session_state.manual_selections = selections
+
+    # Populate Live Partial-Build Summary Bar at the top (single-pass live update)
+    partial_summary = manual_builder.summarize_partial_selection(selections, unified)
+    is_ready, missing_msgs = manual_builder.selection_readiness(selections, unified)
+    with summary_bar_slot:
+        with st.container(border=True):
+            sb1, sb2, sb3 = st.columns(3)
+            if partial_summary.parts_chosen_count == 0:
+                est_total_txt = "LKR 0"
+                est_total_delta = "Pick parts below to estimate"
+                power_txt = "0 W"
+                psu_delta = "Suggested PSU: —"
+            else:
+                if partial_summary.estimated_total_min_lkr == partial_summary.estimated_total_max_lkr:
+                    est_total_txt = f"LKR {partial_summary.estimated_total_min_lkr:,}"
+                    est_total_delta = "Exact unified estimate"
+                else:
+                    est_total_txt = (
+                        f"LKR {partial_summary.estimated_total_min_lkr:,} - "
+                        f"{partial_summary.estimated_total_max_lkr:,}"
+                    )
+                    est_total_delta = f"Across {shop_a_lbl} & {shop_b_lbl}"
+                power_txt = f"~{partial_summary.estimated_power_w} W"
+                psu_delta = f"Suggested PSU: {partial_summary.suggested_psu_w} W+"
+
+            sb1.metric("Estimated Total (LKR)", est_total_txt, delta=est_total_delta)
+            sb2.metric("Draws About (W)", power_txt, delta=psu_delta)
+            sb3.metric(
+                "Parts Chosen",
+                f"{partial_summary.parts_chosen_count} selected",
+                delta="Ready to compare" if is_ready else f"{len(missing_msgs)} required step(s) left",
+            )
+            st.caption(power.POWER_DISCLAIMER)
+
+    # 2. Live partial compatibility feedback (R1-R13)
+    live_rules = manual_builder.evaluate_partial_selection(selections, unified, cats)
+    n_pass = sum(1 for r in live_rules if r.status == "pass")
+    n_warn = sum(1 for r in live_rules if r.status == "warning")
+    n_fail = sum(1 for r in live_rules if r.status == "fail")
+    n_pend = sum(1 for r in live_rules if r.status == "unverified")
+
+    st.divider()
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Live Checks Passing", str(n_pass))
+    m2.metric("Warnings", str(n_warn))
+    m3.metric("Failing", str(n_fail))
+    m4.metric("Pending / Unselected", str(n_pend))
+
+    with st.expander("Live Compatibility Checks (R1-R13)", expanded=(n_fail > 0 or n_warn > 0)):
+        live_rows = [
+            {"Rule": r.rule_id, "Status": STATUS_ICON[r.status], "Reason": r.reason}
+            for r in live_rules
+        ]
+        st.dataframe(pd.DataFrame(live_rows), width="stretch", hide_index=True)
+
+    # 3. Readiness check & "Build & Compare Shops" trigger
+    if not is_ready:
+        st.info("Complete required slots to compare shops: " + " | ".join(missing_msgs))
+
+    compare_clicked = st.button(
+        "Build & Compare Shops",
+        type="primary",
+        disabled=not is_ready,
+        width="stretch",
+    )
+    if compare_clicked:
+        st.session_state.manual_compared = True
+
+    if is_ready and st.session_state.manual_compared:
+        comp = manual_builder.compare_manual_build(
+            selections,
+            unified,
+            cats,
+            overrides_by_shop=st.session_state.manual_shop_overrides,
+            use_case=use_case,
+            resolution=manual_resolution,
+        )
+        st.session_state.manual_comparison = comp
+
+        st.divider()
+        st.subheader("Two-Shop Comparison (Single-Shop Builds — Never Mixing Shops)")
+        if comp.cheaper_shop is not None:
+            st.success(comp.summary_reason)
+        else:
+            st.info(comp.summary_reason)
+
+        comp_a = comp.by_shop["shop_a"]
+        comp_b = comp.by_shop["shop_b"]
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric(
+            f"{_shop_label('shop_a', source)} Total",
+            f"LKR {comp_a.total_price_lkr:,}" if comp_a.build else "Incomplete",
+            delta=f"{comp_a.exact_count} exact / {comp_a.substituted_count} sub",
+        )
+        s2.metric(
+            f"{_shop_label('shop_b', source)} Total",
+            f"LKR {comp_b.total_price_lkr:,}" if comp_b.build else "Incomplete",
+            delta=f"{comp_b.exact_count} exact / {comp_b.substituted_count} sub",
+        )
+        cheaper_txt = _shop_label(comp.cheaper_shop, source) if comp.cheaper_shop else "Tie"
+        s3.metric(
+            "Savings",
+            f"LKR {comp.savings_lkr:,}",
+            delta=f"Cheaper: {cheaper_txt}" if comp.savings_lkr > 0 else "Equal price",
+        )
+        s4.metric(
+            "Selected Slots",
+            f"{len(comp.selections)} parts",
+            delta="HDD only" if ("ssd" not in comp.selections and "hdd" in comp.selections) else ("SSD + HDD" if "hdd" in comp.selections else "SSD only"),
+        )
+
+        # Side-by-side Shop A & Shop B columns
+        col_a, col_b = st.columns(2)
+        for col_shop, shop_id in ((col_a, "shop_a"), (col_b, "shop_b")):
+            shop_typed: ShopId = shop_id  # type: ignore[assignment]
+            sc = comp.by_shop[shop_typed]
+            shop_lbl = _shop_label(shop_typed, source)
+            with col_shop:
+                cheaper_badge = " (Cheaper)" if comp.cheaper_shop == shop_typed and comp.savings_lkr > 0 else ""
+                st.markdown(f"### {shop_lbl}{cheaper_badge}")
+                st.caption(
+                    f"Exact matches: **{sc.exact_count}** | Substituted: **{sc.substituted_count}** | "
+                    f"Missing: **{sc.missing_count}** | Prices as of `{sc.price_date}`"
+                )
+                if sc.suitability is not None:
+                    st.metric("Optional Suitability Score", f"{sc.suitability:.3f}")
+
+                # Slot list with thumbnails and inline substitute dropdowns
+                for slot in manual_builder.MANUAL_SLOT_ORDER:
+                    sr = sc.slot_resolutions.get(slot)
+                    if sr is None:
+                        continue
+                    if sr.status == "exact" and sr.selected_part is not None:
+                        img_src, _ = media.resolve_part_image(slot, sr.selected_part.name, img_manifest)
+                        r_img, r_txt = st.columns([0.16, 0.84])
+                        r_img.image(img_src, width=36)
+                        r_txt.markdown(
+                            f"**{SLOT_LABELS[slot]}:** {sr.selected_part.name} — "
+                            f"`LKR {sr.selected_part.price_lkr:,}` *(Exact match)*"
+                        )
+                    elif sr.status == "substituted" and sr.selected_part is not None:
+                        img_src, _ = media.resolve_part_image(slot, sr.selected_part.name, img_manifest)
+                        r_img, r_txt = st.columns([0.16, 0.84])
+                        r_img.image(img_src, width=36)
+                        r_txt.warning(
+                            f"**{SLOT_LABELS[slot]}:** *{sr.requested_name}* is **Not available in {shop_lbl}**."
+                        )
+                        alt_map = {p.part_id: p for p in sr.alternatives}
+                        alt_ids = list(alt_map.keys())
+                        cur_pid = sr.selected_part.part_id
+                        new_pid = st.selectbox(
+                            f"Substitute for {SLOT_LABELS[slot]} ({shop_lbl})",
+                            options=alt_ids,
+                            index=alt_ids.index(cur_pid) if cur_pid in alt_ids else 0,
+                            format_func=lambda pid, m=alt_map: f"{m[pid].name} (LKR {m[pid].price_lkr:,})",
+                            key=f"manual_sub_{shop_typed}_{slot}_{sr.requested_key}",
+                        )
+                        if new_pid != cur_pid:
+                            st.session_state.manual_shop_overrides.setdefault(shop_typed, {})[slot] = alt_map[new_pid]
+                            st.rerun()
+                    else:
+                        st.error(f"**{SLOT_LABELS[slot]}:** {sr.reason}")
+
+                st.markdown(f"**Total ({shop_lbl}):** `LKR {sc.total_price_lkr:,}`")
+
+                # Live Power & PSU Load Meter
+                if sc.peak_w is not None and sc.psu_load is not None and sc.recommended_psu_w is not None:
+                    load_pct, band = sc.psu_load
+                    psu_w = sc.build.parts["psu"].specs.get("rated_wattage_w", 0) if sc.build and "psu" in sc.build.parts else 0
+                    p_c1, p_c2, p_c3 = st.columns(3)
+                    p_c1.metric("Peak Power", f"{sc.peak_w} W")
+                    p_c2.metric("PSU Load", f"{load_pct:.1f}%", delta=LOAD_COLOUR[band])
+                    p_c3.metric("Rec. PSU (1.3x)", f"{sc.recommended_psu_w} W", delta=f"Picked: {psu_w} W")
+                    st.caption(power.POWER_DISCLAIMER)
+
+                # Compatibility checklist (R1-R13)
+                fail_cnt = sum(1 for r in sc.rules if r.status == "fail")
+                warn_cnt = sum(1 for r in sc.rules if r.status == "warning")
+                with st.expander(
+                    f"{shop_lbl} Compatibility Checklist R1-R13 ({fail_cnt} fail, {warn_cnt} warning)",
+                    expanded=(fail_cnt > 0),
+                ):
+                    r_rows = [
+                        {"Rule": r.rule_id, "Status": STATUS_ICON[r.status], "Reason": r.reason}
+                        for r in sc.rules
+                    ]
+                    st.dataframe(pd.DataFrame(r_rows), width="stretch", hide_index=True)
+
+                # Balance insights
+                if sc.balance is not None or sc.notes:
+                    with st.expander(f"{shop_lbl} Balance & Hardware Notes", expanded=False):
+                        if sc.balance is not None:
+                            bal_lbl, gap = sc.balance
+                            bal_msg = {
+                                "balanced": "Balanced processor and graphics card",
+                                "gpu_limits": "Graphics card limits the build",
+                                "cpu_limits": "Processor limits the build",
+                            }[bal_lbl]
+                            st.write(f"**CPU-GPU Balance:** {bal_msg} (GPU - CPU gap: {gap:+d} percentile pts)")
+                        for note in sc.notes:
+                            st.markdown(f"- {note}")
+
+                # CSV / PDF export buttons for this shop's finalised manual build
+                if sc.build is not None:
+                    shop_rec = manual_builder.to_recommendation(comp, shop_typed)
+                    e1, e2 = st.columns(2)
+                    e1.download_button(
+                        f"Export {shop_lbl} CSV",
+                        data=export.to_csv_bytes(shop_rec),
+                        file_name=f"smartbuildlk_manual_{shop_typed}.csv",
+                        mime="text/csv",
+                        width="stretch",
+                        key=f"manual_csv_{shop_typed}",
+                    )
+                    e2.download_button(
+                        f"Export {shop_lbl} PDF",
+                        data=export.to_pdf_bytes(shop_rec),
+                        file_name=f"smartbuildlk_manual_{shop_typed}.pdf",
+                        mime="application/pdf",
+                        width="stretch",
+                        key=f"manual_pdf_{shop_typed}",
+                    )
+
+    # Mandatory Footer & Attributions (Sections 3.3, 14, 19, 22.7)
+    st.divider()
+    date_a = next((p.price_date for p in cats.get("shop_a", []) if not p.reference_only and p.price_date), "N/A")
+    date_b = next((p.price_date for p in cats.get("shop_b", []) if not p.reference_only and p.price_date), "N/A")
+    st.markdown(
+        f"**Prices as of {date_a}, from {_shop_label('shop_a', source)} | "
+        f"Prices as of {date_b}, from {_shop_label('shop_b', source)}. Availability is not checked.**"
+    )
+    for attr_line in export.dataset_attributions():
+        st.caption(attr_line)
+
+
+if st.session_state.build_mode == "manual":
+    _render_manual_build(cats, source)
+    st.stop()
+
+# ---------------------------------------------------------------------------
+# Sidebar — Input Panel (Auto Build; exact Section 22.7 order; selection widgets only)
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.header("Build Requirements")
@@ -417,6 +950,7 @@ if active_shop is not None and active_build is not None:
     ]
 
     shop_cat = cats[active_shop]
+    img_manifest = _load_image_manifest()
     edited_now: dict[str, Part] = {}
 
     for slot in display_slots:
@@ -428,7 +962,9 @@ if active_shop is not None and active_build is not None:
         compat_map = {p.part_id: p for p in compat}
         compat_ids = list(compat_map.keys())
 
-        col_slot, col_part, col_price, col_edit, col_lock = st.columns([1.4, 3.0, 1.3, 2.7, 0.8])
+        img_src, _ = media.resolve_part_image(slot, part.name, img_manifest)
+        col_img, col_slot, col_part, col_price, col_edit, col_lock = st.columns([0.45, 1.35, 2.8, 1.25, 2.55, 0.75])
+        col_img.image(img_src, width=40)
         col_slot.markdown(f"**{SLOT_LABELS[slot]}**")
         metric_txt = _fmt_metric_summary(part, active_req.uses)
         if metric_txt != "—":
@@ -724,17 +1260,21 @@ with tab_charts:
     b_map = {p.name: p.price_lkr for p in cats.get("shop_b", []) if not p.reference_only}
     shared_names = sorted(set(a_map) & set(b_map))
     if shared_names:
+        lbl_a = _shop_label("shop_a", source)
+        lbl_b = _shop_label("shop_b", source)
+        col_a_price = f"{lbl_a} (LKR)"
+        col_b_price = f"{lbl_b} (LKR)"
         cmp_df = pd.DataFrame([
             {
                 "Product": n,
-                "Shop A (LKR)": a_map[n],
-                "Shop B (LKR)": b_map[n],
-                "Diff (B - A, LKR)": b_map[n] - a_map[n],
+                col_a_price: a_map[n],
+                col_b_price: b_map[n],
+                f"Diff ({lbl_b} - {lbl_a}, LKR)": b_map[n] - a_map[n],
             }
             for n in shared_names
         ])
         fig_cmp = px.scatter(
-            cmp_df, x="Shop A (LKR)", y="Shop B (LKR)", hover_name="Product",
+            cmp_df, x=col_a_price, y=col_b_price, hover_name="Product",
             title=f"Paired Shop Prices (n={len(cmp_df)} matched products; snapshot comparison only)",
         )
         st.plotly_chart(fig_cmp, width="stretch")

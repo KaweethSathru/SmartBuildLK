@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="CPU">
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="18" y="18" width="28" height="28" rx="4" fill="#FFFFFF" stroke="#334155" stroke-width="2.2"/>
+  <rect x="25" y="25" width="14" height="14" rx="2" fill="#2563EB" opacity="0.18" stroke="#2563EB" stroke-width="1.8"/>
+  <path d="M24 12v6M32 12v6M40 12v6M24 46v6M32 46v6M40 46v6M12 24h6M12 32h6M12 40h6M46 24h6M46 32h6M46 40h6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+</svg>

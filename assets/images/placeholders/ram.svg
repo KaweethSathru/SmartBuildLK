@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="RAM">
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="10" y="21" width="44" height="20" rx="3" fill="#FFFFFF" stroke="#334155" stroke-width="2.2"/>
+  <rect x="15" y="26" width="7" height="10" rx="1" fill="#2563EB" opacity="0.22" stroke="#2563EB" stroke-width="1.5"/>
+  <rect x="25" y="26" width="7" height="10" rx="1" fill="#2563EB" opacity="0.22" stroke="#2563EB" stroke-width="1.5"/>
+  <rect x="35" y="26" width="7" height="10" rx="1" fill="#2563EB" opacity="0.22" stroke="#2563EB" stroke-width="1.5"/>
+  <rect x="45" y="26" width="5" height="10" rx="1" fill="#2563EB" opacity="0.22" stroke="#2563EB" stroke-width="1.5"/>
+  <path d="M15 41v4M21 41v4M27 41v4M37 41v4M43 41v4M49 41v4" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+</svg>

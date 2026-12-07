@@ -6,8 +6,10 @@ Public API (Section 22.3):
     required_min_cooler_w(cpu: Part) -> Optional[int]
     required_min_case_class(cpu: Optional[Part] = None, gpu: Optional[Part] = None,
                             motherboard: Optional[Part] = None) -> int
-    check_build(build: Build, catalogue: list[Part] | None = None) -> list[RuleResult]
-    compatible_parts(slot: str, build: Build, catalogue: list[Part]) -> list[Part]
+    check_build(build: Build, catalogue: list[Part] | None = None, *,
+                allow_hdd_only: bool = False) -> list[RuleResult]
+    compatible_parts(slot: str, build: Build, catalogue: list[Part], *,
+                     allow_hdd_only: bool = False) -> list[Part]
 """
 from __future__ import annotations
 
@@ -287,35 +289,49 @@ def _check_r9(build: Build) -> RuleResult:
     )
 
 
-def _check_r10(build: Build) -> RuleResult:
-    """R10: Drive bays and storage-mode consistency (Section 9 & 22.10)."""
+def _check_r10(build: Build, *, allow_hdd_only: bool = False) -> RuleResult:
+    """R10: Drive bays and storage-mode consistency (Section 9 & 22.10).
+
+    When ``allow_hdd_only=True`` (Manual Build mode), at least one storage drive
+    (SSD or HDD) is required: HDD-only builds verify ``drive_bays_3_5 >= 1`` and
+    emit a non-blocking ``warning`` tip suggesting an SSD. Auto Build always uses
+    the default ``allow_hdd_only=False`` where a primary SSD is mandatory.
+    """
     ssd = build.parts.get("ssd")
     hdd = build.parts.get("hdd")
     case = build.parts.get("case")
 
-    # 1. Storage-mode hard violation: SSD only with HDD present
-    if build.storage_mode == "ssd_only" and hdd is not None:
-        return RuleResult("R10", "fail", "SSD only mode was selected but the build contains an HDD.")
+    if allow_hdd_only:
+        if ssd is None and hdd is None:
+            return RuleResult("R10", "fail", "At least one storage drive (SSD or HDD) is required.")
+    else:
+        # 1. Storage-mode hard violation: SSD only with HDD present
+        if build.storage_mode == "ssd_only" and hdd is not None:
+            return RuleResult("R10", "fail", "SSD only mode was selected but the build contains an HDD.")
 
-    # 2. Primary SSD always required (no HDD-only builds; must be >= MIN_PRIMARY_SSD_GB)
-    if ssd is None:
-        return RuleResult("R10", "fail", "No primary SSD selected; an HDD alone cannot satisfy primary storage.")
-    ssd_type = ssd.specs.get("storage_type")
-    if ssd_type == "hdd":
-        return RuleResult("R10", "fail", "Primary storage slot contains an HDD instead of an SSD.")
-    ssd_cap = ssd.specs.get("capacity_gb")
-    if ssd_cap is None:
-        return RuleResult("R10", "unverified", "Primary SSD capacity is unknown.")
-    if int(ssd_cap) < config.MIN_PRIMARY_SSD_GB:
-        return RuleResult(
-            "R10", "fail",
-            f"Primary SSD capacity ({ssd_cap} GB) is below minimum {config.MIN_PRIMARY_SSD_GB} GB.",
-        )
-    if ssd_type is None:
-        return RuleResult("R10", "unverified", "Primary SSD storage type (NVMe vs SATA) is unknown.")
+        # 2. Primary SSD always required (no HDD-only builds; must be >= MIN_PRIMARY_SSD_GB)
+        if ssd is None:
+            return RuleResult("R10", "fail", "No primary SSD selected; an HDD alone cannot satisfy primary storage.")
+
+    ssd_type: Optional[str] = None
+    ssd_cap: Optional[Any] = None
+    if ssd is not None:
+        ssd_type = ssd.specs.get("storage_type")
+        if ssd_type == "hdd":
+            return RuleResult("R10", "fail", "Primary storage slot contains an HDD instead of an SSD.")
+        ssd_cap = ssd.specs.get("capacity_gb")
+        if ssd_cap is None:
+            return RuleResult("R10", "unverified", "Primary SSD capacity is unknown.")
+        if int(ssd_cap) < config.MIN_PRIMARY_SSD_GB:
+            return RuleResult(
+                "R10", "fail",
+                f"Primary SSD capacity ({ssd_cap} GB) is below minimum {config.MIN_PRIMARY_SSD_GB} GB.",
+            )
+        if ssd_type is None:
+            return RuleResult("R10", "unverified", "Primary SSD storage type (NVMe vs SATA) is unknown.")
 
     # 3. Sum drive-bay requirements over selected drives
-    need_25 = 1 if ssd_type == "sata_ssd" else 0
+    need_25 = 1 if (ssd is not None and ssd_type == "sata_ssd") else 0
     need_35 = 1 if hdd is not None else 0
 
     if (need_25 > 0 or need_35 > 0) and case is None:
@@ -335,8 +351,18 @@ def _check_r10(build: Build) -> RuleResult:
         if int(bays_35) < need_35:
             return RuleResult("R10", "fail", f"HDD needs {need_35} x 3.5-inch bay, but case has {bays_35}.")
 
-    # 4. Storage-mode warning: SSD + HDD selected but no HDD present
-    if build.storage_mode == "ssd_hdd" and hdd is None:
+    # Manual Build HDD-only non-blocking informational tip
+    if allow_hdd_only and ssd is None and hdd is not None:
+        hdd_gb = hdd.specs.get("capacity_gb")
+        bays_35_cnt = case.specs.get("drive_bays_3_5")  # type: ignore[union-attr]
+        return RuleResult(
+            "R10", "warning",
+            f"HDD-only storage ({hdd_gb} GB HDD) fits this case's 3.5-inch bay(s) ({bays_35_cnt} available); "
+            "adding an SSD is strongly recommended for faster OS boot and app loading.",
+        )
+
+    # 4. Storage-mode warning (Auto Build only): SSD + HDD selected but no HDD present
+    if not allow_hdd_only and build.storage_mode == "ssd_hdd" and hdd is None:
         if case is not None and case.specs.get("drive_bays_3_5") is None:
             reason = "SSD + HDD mode selected, but no HDD is present (this case has no verified 3.5-inch bay)."
         elif case is not None and int(case.specs["drive_bays_3_5"]) == 0:
@@ -348,7 +374,7 @@ def _check_r10(build: Build) -> RuleResult:
     if need_35 > 0:
         return RuleResult(
             "R10", "pass",
-            f"Storage mode SSD + HDD satisfied: {ssd_cap} GB {ssd_type} primary SSD + {hdd.specs.get('capacity_gb')} GB HDD fit case bays.",
+            f"Storage mode SSD + HDD satisfied: {ssd_cap} GB {ssd_type} primary SSD + {hdd.specs.get('capacity_gb')} GB HDD fit case bays.",  # type: ignore[union-attr]
         )
     bay_note = "no drive bay required (M.2 NVMe)" if need_25 == 0 else f"fits 2.5-inch bay (case has {case.specs['drive_bays_2_5']})"  # type: ignore[index]
     return RuleResult("R10", "pass", f"Storage mode SSD only satisfied: {ssd_cap} GB {ssd_type} ({bay_note}).")
@@ -414,7 +440,7 @@ def _check_r11(build: Build, catalogue: Optional[list[Part]] = None) -> RuleResu
 
     # Below required minimum: warning ONLY if shop catalogue is supplied and stocks zero eligible class >= req_min boards
     if catalogue is not None and not _shop_has_eligible_board_class(cpu, build.shop, catalogue, req_min):
-        shop_lbl = config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(build.shop, build.shop)
+        shop_lbl = config.shop_display_name(build.shop)
         cpu_sock = cpu.specs.get("socket") or "this socket"
         return RuleResult(
             "R11", "warning",
@@ -491,7 +517,7 @@ def _check_r12(build: Build, catalogue: Optional[list[Part]] = None) -> RuleResu
         )
 
     if catalogue is not None and not _shop_has_qualifying_cooler(cpu, build.shop, catalogue, req_w):
-        shop_lbl = config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(build.shop, build.shop)
+        shop_lbl = config.shop_display_name(build.shop)
         cpu_sock = cpu.specs.get("socket") or "this socket"
         return RuleResult(
             "R12", "warning",
@@ -580,7 +606,7 @@ def _check_r13(build: Build, catalogue: Optional[list[Part]] = None) -> RuleResu
         )
 
     if catalogue is not None and not _shop_has_qualifying_case_class(build, catalogue, req_min):
-        shop_lbl = config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(build.shop, build.shop)
+        shop_lbl = config.shop_display_name(build.shop)
         return RuleResult(
             "R13", "warning",
             f"Chassis balance warning: this build recommends at least a class {req_min} ({req_label}) case, "
@@ -595,7 +621,12 @@ def _check_r13(build: Build, catalogue: Optional[list[Part]] = None) -> RuleResu
     )
 
 
-def check_build(build: Build, catalogue: Optional[list[Part]] = None) -> list[RuleResult]:
+def check_build(
+    build: Build,
+    catalogue: Optional[list[Part]] = None,
+    *,
+    allow_hdd_only: bool = False,
+) -> list[RuleResult]:
     """Run all compatibility checks R1-R13 in order (Section 22.3)."""
     return [
         _check_r1(build),
@@ -607,41 +638,58 @@ def check_build(build: Build, catalogue: Optional[list[Part]] = None) -> list[Ru
         _check_r7(build),
         _check_r8(build),
         _check_r9(build),
-        _check_r10(build),
+        _check_r10(build, allow_hdd_only=allow_hdd_only),
         _check_r11(build, catalogue=catalogue),
         _check_r12(build, catalogue=catalogue),
         _check_r13(build, catalogue=catalogue),
     ]
 
 
-def compatible_parts(slot: str, build: Build, catalogue: list[Part]) -> list[Part]:
+def compatible_parts(
+    slot: str,
+    build: Build,
+    catalogue: list[Part],
+    *,
+    allow_hdd_only: bool = False,
+) -> list[Part]:
     """Return same-shop parts for ``slot`` compatible with the other parts in ``build`` (Section 11.6).
 
-    Never adds or removes the ``hdd`` slot: in ``ssd_only`` mode ``compatible_parts("hdd", ...)``
-    always returns ``[]``. Excludes any candidate that triggers a ``fail`` or ``unverified`` rule.
+    In Auto Build (``allow_hdd_only=False``), never adds or removes the ``hdd`` slot: in ``ssd_only``
+    mode ``compatible_parts("hdd", ...)`` always returns ``[]``. Excludes any candidate that triggers
+    a ``fail`` or ``unverified`` rule.
     """
-    if slot == "hdd" and build.storage_mode == "ssd_only":
+    if not allow_hdd_only and slot == "hdd" and build.storage_mode == "ssd_only":
         return []
 
     compatible: list[Part] = []
     for part in catalogue:
         if part.reference_only or part.shop != build.shop or part.slot != slot:
             continue
-        # Section 11.6: in SSD + HDD mode, case dropdown lists only cases with a verified 3.5" bay
-        if slot == "case" and build.storage_mode == "ssd_hdd":
+        # Section 11.6: require verified 3.5" bay when HDD is active
+        need_35_for_case = (
+            ("hdd" in build.parts)
+            if allow_hdd_only
+            else (build.storage_mode == "ssd_hdd")
+        )
+        if slot == "case" and need_35_for_case:
             bays_35 = part.specs.get("drive_bays_3_5")
             if bays_35 is None or int(bays_35) < 1:
                 continue
 
         candidate_parts = dict(build.parts)
         candidate_parts[slot] = part
+        cand_mode = (
+            ("ssd_hdd" if "hdd" in candidate_parts else "ssd_only")
+            if allow_hdd_only
+            else build.storage_mode
+        )
         candidate_build = Build(
             shop=build.shop,
-            storage_mode=build.storage_mode,
+            storage_mode=cand_mode,  # type: ignore[arg-type]
             parts=candidate_parts,
             locked=build.locked,
         )
-        results = check_build(candidate_build, catalogue=catalogue)
+        results = check_build(candidate_build, catalogue=catalogue, allow_hdd_only=allow_hdd_only)
         if all(r.status in ("pass", "warning") for r in results):
             compatible.append(part)
     return compatible

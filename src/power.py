@@ -4,12 +4,13 @@ Pure functions only — no I/O, no UI.
 Public API (Section 22.3):
     estimate_peak_w(build: Build) -> int
     psu_load(build: Build) -> tuple[float, Literal["green", "amber", "red", "fail"]]
+    recommended_psu_for_watts(peak_w: int, gpu_recommended_psu_w: Optional[int] = None) -> int
     recommended_psu_w(build: Build) -> int
 """
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import Literal, Optional
 
 from src import config
 from src.models import Build
@@ -77,13 +78,30 @@ def psu_load(build: Build) -> tuple[float, Literal["green", "amber", "red", "fai
     return round(exact_pct, 2), band
 
 
-def recommended_psu_w(build: Build) -> int:
-    """Smallest standard PSU size >= ``PSU_RECOMMEND_MARGIN_PCT`` (130%) of peak power (Section 10 & 22.6)."""
-    peak_w = estimate_peak_w(build)
-    target_100 = config.PSU_RECOMMEND_MARGIN_PCT * peak_w
+def recommended_psu_for_watts(
+    peak_w: int,
+    gpu_recommended_psu_w: Optional[int] = None,
+) -> int:
+    """Smallest standard PSU size covering ``PSU_RECOMMEND_MARGIN_PCT`` (130%) of ``peak_w``
+    and ``gpu_recommended_psu_w`` when provided (Section 10 & 22.3).
+
+    Returns ``0`` when ``peak_w <= 0`` and ``gpu_recommended_psu_w`` is ``None``.
+    """
+    gpu_floor = int(gpu_recommended_psu_w) if gpu_recommended_psu_w is not None and int(gpu_recommended_psu_w) > 0 else 0
+    if int(peak_w) <= 0 and gpu_floor <= 0:
+        return 0
+    target_100 = max(
+        config.PSU_RECOMMEND_MARGIN_PCT * max(0, int(peak_w)),
+        100 * gpu_floor,
+    )
     for size in config.STANDARD_PSU_SIZES_W:
         if 100 * size >= target_100:
             return int(size)
     # Above largest standard size: round up to next 50 W increment
     needed = math.ceil(target_100 / 100.0)
     return int(math.ceil(needed / 50.0) * 50)
+
+
+def recommended_psu_w(build: Build) -> int:
+    """Smallest standard PSU size >= ``PSU_RECOMMEND_MARGIN_PCT`` (130%) of peak power (Section 10 & 22.6)."""
+    return recommended_psu_for_watts(estimate_peak_w(build))

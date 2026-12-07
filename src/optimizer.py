@@ -705,7 +705,7 @@ def _diagnose_infeasible(
 ) -> tuple[str, ...]:
     """Produce plain-language blocking reasons explaining why no feasible build exists."""
     reasons: list[str] = []
-    shop_label = config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(shop, shop)
+    shop_label = config.shop_display_name(shop)
     all_relaxed = frozenset(PREFERENCE_RELAXATION_ORDER)
     eligible = _eligible_by_slot(req, catalogue, shop, slots, dropped_prefs=all_relaxed)
 

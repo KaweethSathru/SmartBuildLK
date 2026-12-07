@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="PC Case">
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="17" y="11" width="30" height="42" rx="4" fill="#FFFFFF" stroke="#334155" stroke-width="2.2"/>
+  <rect x="22" y="16" width="20" height="22" rx="2" fill="#2563EB" opacity="0.14" stroke="#2563EB" stroke-width="1.6"/>
+  <path d="M22 44h20M22 48h12" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="40" cy="48" r="1.8" fill="#2563EB"/>
+</svg>

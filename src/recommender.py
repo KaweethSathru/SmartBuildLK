@@ -19,7 +19,7 @@ from src.models import Build, Part, Recommendation, Request, RuleResult, ShopId,
 
 
 def _shop_name(shop: ShopId) -> str:
-    return config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(shop, shop)
+    return config.shop_display_name(shop)
 
 
 def _balance_for_build(req: Request, build: Build) -> Optional[tuple[Literal["balanced", "gpu_limits", "cpu_limits"], int]]:

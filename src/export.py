@@ -26,7 +26,7 @@ SLOT_DISPLAY_ORDER: tuple[str, ...] = (
 
 
 def _shop_display(shop: ShopId) -> str:
-    return config.SHOP_DISPLAY_NAMES.get(config.DATA_SOURCE, {}).get(shop, shop)
+    return config.shop_display_name(shop)
 
 
 def mandatory_footer(rec: Recommendation, shop: Optional[ShopId] = None) -> str:
@@ -58,6 +58,12 @@ def _active_build(rec: Recommendation) -> tuple[ShopId, Build]:
     return rec.chosen_shop, res.build
 
 
+def _storage_mode_label(build: Build) -> str:
+    if "ssd" not in build.parts and "hdd" in build.parts:
+        return "HDD only (Manual Build)"
+    return config.STORAGE_MODE_LABELS[build.storage_mode]
+
+
 def _ordered_part_rows(rec: Recommendation, shop: ShopId, build: Build) -> list[dict[str, str]]:
     budget = max(1, rec.request.budget_lkr)
     price_date = rec.price_dates.get(shop, "")
@@ -87,7 +93,7 @@ def to_csv_bytes(rec: Recommendation) -> bytes:
     res = rec.results_by_shop[shop]
     total = build.total_price()
     money_left = rec.request.budget_lkr - total
-    storage_lbl = config.STORAGE_MODE_LABELS[build.storage_mode]
+    storage_lbl = _storage_mode_label(build)
     suit_str = f"{res.suitability:.4f}" if res.suitability is not None else ""
 
     buf = io.StringIO()
@@ -152,7 +158,7 @@ def to_pdf_bytes(rec: Recommendation) -> bytes:
     uses_lbl = ", ".join(config.USE_PROFILES[u]["label"] for u in req.uses)
     sel_lines = [
         f"<b>Uses:</b> {_esc(uses_lbl)}" + (f" ({req.resolution})" if "gaming" in req.uses and req.resolution else ""),
-        f"<b>Storage mode:</b> {_esc(config.STORAGE_MODE_LABELS[build.storage_mode])} | <b>Build style:</b> {_esc(req.style.replace('_', ' ').title())}",
+        f"<b>Storage mode:</b> {_esc(_storage_mode_label(build))} | <b>Build style:</b> {_esc(req.style.replace('_', ' ').title())}",
         f"<b>Budget:</b> LKR {req.budget_lkr:,} | <b>Total:</b> LKR {total:,} | <b>Money left:</b> LKR {money_left:,}",
         f"<b>Chosen shop:</b> {_esc(_shop_display(shop))} | <b>Suitability:</b> {res.suitability:.3f}" if res.suitability is not None else f"<b>Chosen shop:</b> {_esc(_shop_display(shop))}",
     ]
@@ -186,8 +192,8 @@ def to_pdf_bytes(rec: Recommendation) -> bytes:
     story.append(tbl)
     story.append(Spacer(1, 3 * mm))
 
-    # 3. Compatibility results (R1-R10)
-    story.append(Paragraph("Compatibility Checks (R1-R10)", h2))
+    # 3. Compatibility results (R1-R13)
+    story.append(Paragraph("Compatibility Checks (R1-R13)", h2))
     rule_list = rec.rules_by_shop.get(shop, ())
     r_data = [["Rule", "Status", "Reason"]]
     for rr in rule_list:
