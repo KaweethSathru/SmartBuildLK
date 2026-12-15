@@ -185,12 +185,15 @@ smartbuildlk/
 │   ├── optimizer.py         CP-SAT model, styles, storage modes, locks, auto-fix
 │   ├── recommender.py       two-shop rule, budget list, what-if
 │   ├── manual_builder.py    unified two-shop catalogue, smart filter, per-shop resolution & substitute ranking
+│   ├── analytics.py         Pareto value frontier, log-linear value anomaly detection, live budget sensitivity & Kneedle sweet-spot curve
 │   ├── media.py             product image manifest loader, resolver (`assets/images/` + URLs + SVG fallbacks), coverage summary
 │   ├── explain.py           explanation templates
 │   └── export.py            PDF (ReportLab) and CSV
 ├── models/           saved scalers, K-Means comparison models (joblib), tier band edges, with the reference-set snapshot date
-├── app/app.py        Streamlit dashboard (UI only)
-├── tests/            good and bad test builds, optimiser tests
+├── api/              thin FastAPI REST bridge (`main.py`, `schemas.py`, `serializers.py`) for the React + Tailwind frontend (zero business rules; calls `src/` directly)
+├── frontend/         React + TypeScript + Tailwind CSS (Vite) frontend consuming `api/` (Modern Minimalist Light/Dark-Mix Blue theme; zero business rules)
+├── app/app.py        Streamlit dashboard (UI only; kept 100% intact alongside `api/` and `frontend/`)
+├── tests/            good and bad test builds, optimiser tests, FastAPI integration tests (`test_api.py`)
 ├── reports/          figures and result tables
 ├── requirements.txt
 ├── PROGRESS.md       step status and real test results (Section 22.9)
@@ -674,7 +677,7 @@ Add short beginner help text for each part type (including "SSD vs HDD" and "Wha
 | Buttons (Auto Build) | **Auto Build**, **Fix my build**, **Show the other shop's build**, **Export** (and "Accept SSD-only fallback" when 11.7 applies) |
 | Manual Build view | Live Partial-Build Summary Bar (**Estimated Total (LKR)**, **Draws About (W) + Suggested PSU (W)**, **Parts Chosen**); guided unified part pickers (`CPU → Motherboard → RAM → Air Cooler → GPU [optional] → SSD [optional] → HDD [optional] → PSU → Case`) in compact cards with resolved thumbnails/SVG placeholders, collapsed per-slot `"Filter & sort"` expanders (Search, Price/Name Sort, 2–3 key slot filters, `"Showing X of Y"` count badge, preserving active selections) and `[Both Shops]` / `[Gamestreet only]` / `[MSK Computers only]` (or Sample) badges; **Smart Compatibility Filter** toggle (default ON); optional Use-Case selector; live `R1`–`R13` status bar; **Build & Compare Shops** side-by-side shop comparison with resolved thumbnails, total LKR savings, exact vs substituted counts, inline substitute dropdowns for unavailable parts, Power & PSU Load Meter, `R1`–`R13` checklist, Balance insights, and per-shop CSV/PDF export |
 | Panels | Compatibility (per rule R1–R13, coloured), Power load (green/amber/red), Performance, platform, thermal & chassis balance, Shop comparison |
-| Charts (Plotly) | Budget split bars, price vs benchmark by tier, budget vs suitability curve, shop price comparison |
+| Charts (Plotly) | Budget split bars, **Pareto Efficiency Frontier & Value Outliers** (separate CPU & GPU plots with log-linear trend, Pareto frontier line, `Undervalued Gem` / `Fair Value` / `Overpriced Outlier` labels, and "Top Undervalued Gems" table), **Live Budget Sensitivity & Diminishing Returns Curve** (on-demand/cached, with Kneedle Sweet Spot marker, current-budget marker, marginal gain per LKR 100k, and hardware tier upgrades), shop price comparison |
 | Footer | "Prices as of [date], from [shop]. Availability is not checked." plus required dataset attributions and the note that tiers are relative to the two shops' stock |
 
 Use `st.session_state` for the current build, locks, storage mode, chosen shop, and Manual Build state (`manual_*` keys). Keep a clean, simple layout aimed at beginners; show reasons next to every warning/fail.
@@ -712,6 +715,8 @@ Write automated tests (`pytest`) and notebook evidence:
 | **Auto primary SSD scaling (`auto_min_primary_ssd_gb` & NVMe preference)** | `auto_min_primary_ssd_gb` scales `250 / 500 / 1000 / 2000 GB` across `SSD_500GB_BUDGET_LKR` / `SSD_1TB_BUDGET_LKR` / `SSD_2TB_BUDGET_LKR`; explicit `req.ssd_size_gb` overrides; `min_feasible_price` unaffected; graceful step-down when shop lacks larger SSDs; live real `ssd_hdd` builds scale 256 GB (250k) → 512 GB (500k) → 1 TB NVMe (875k–1M) → 2 TB NVMe (1.5M–2M) without downgrading GPU/CPU tiers | Unit and live real-catalogue tests |
 | **Manual Build & two-shop substitution (`src/manual_builder.py`)** | Unified catalogue deduplicates shared SKUs accurately (`307` unique real SKUs: `269` both, `18` A-only, `20` B-only); `summarize_partial_selection` computes live partial counts, min–max LKR totals, incremental `power.py`-aligned wattage (`BASE_SYSTEM_W` + CPU + GPU + `HDD_EXTRA_W`), and suggested PSU wattage (honouring 130% margin + GPU `recommended_psu_w`, `0` when empty); `get_slot_filter_options` & `apply_slot_filters_and_sort` verify search, per-slot filters across all 9 slots, price/name sort orders, composition with Smart Filter, and preservation of currently selected compatible parts; Smart Filter ON hides incompatible options while Filter OFF allows free picks with live `R1`–`R13` pass/warning/fail checks; storage freedom supports SSD-only, HDD-only (`R10` non-blocking warning tip with 3.5" bay check while Auto Build `R10` stays `fail`), and SSD+HDD (blocking zero storage); single-shop comparison never mixes shops, auto-substitutes compatible parts for shop-exclusive picks (e.g., `7800X3D`, `TOSHIBA` HDD) ranked deterministically, honours inline substitute overrides with live price/savings/rule recalculation, and exports valid CSV/PDF with mandatory footer; `app/app.py` AST purity and default Auto Build + Manual Build `AppTest` smoke tests remain 100% green | Unit, real-catalogue integration, and Streamlit `AppTest` tests |
 | **Shop display names & product media (`config.shop_display_name`, `src/media.py`)** | `config.shop_display_name` maps `shop_a`/`shop_b` to `Gamestreet`/`MSK Computers` for `real` and `Sample Shop A`/`Sample Shop B` for `sample` across `app/app.py`, `manual_builder.py`, `explain.py`, `export.py`, `recommender.py`, `optimizer.py`, and `rules.py` (keeping internal `ShopId` and CSV filenames unchanged); `data/manual_entry/product_images.csv` pre-populated with all 307 unique real SKUs and preserves manual edits on re-generation; all 9 local SVG placeholders exist under `assets/images/placeholders/`; `resolve_part_image` resolves valid local files & `http(s)://` URLs and falls back cleanly on missing/broken local paths; `image_coverage_summary` reports accurate custom vs placeholder counts; `app/app.py` AST purity and Auto/Manual `AppTest` checks pass | Unit (`test_media.py`) & `AppTest` tests |
+| **Data Science Analytics (`src/analytics.py`)** | `compute_value_frontier` identifies exact non-dominated Pareto parts and classifies `Undervalued Gem` / `Fair Value` / `Overpriced Outlier` via `±VALUE_OUTLIER_Z_THRESHOLD` (`1.0σ`) log-linear residuals separately per CPU/GPU metric (never mixing scales or plotting missing prices as zero); `compute_budget_sensitivity_curve` + `detect_budget_sweet_spot` compute valid single-shop budget curves, marginal gains per LKR 100k, upgrade notes, and Kneedle elbow; `Auto Build -> Charts` Pareto & on-demand Sensitivity smoke check passes while preserving `test_core_app_has_zero_dependency_on_ml3_or_mlp` and `test_app_py_has_no_forbidden_imports_or_business_rules` | Unit (`test_analytics.py`) & Streamlit `AppTest` tests |
+| **Thin FastAPI REST Bridge (`api/`)** | FastAPI `TestClient` verifies all 15 REST endpoints (`GET /api/health`, `GET /api/meta/options`, `POST /api/auto/{budget-list,recommend,compatible-parts,edit-build,fix-build,what-if}`, `GET /api/manual/catalogue`, `POST /api/manual/{evaluate,compare}`, `GET /api/analytics/{pareto,shop-prices}`, `POST /api/analytics/budget-sensitivity`, `POST /api/export/{csv,pdf}`), static `/assets/images/...` SVG serving, stateless `part_id` validation (rejecting cross-shop IDs with HTTP 400), AST purity of `api/` (zero business logic / forbidden imports), and zero regression to `app/app.py` and existing 300 tests | Integration & AST tests (`tests/test_api.py`) |
 | Power estimate | Compare with published component power; test the 50 W allowance and the HDD extra | Assumptions and test cases |
 | Optimiser | 50–100 generated requests across uses, budgets, preferences, **both storage modes**; verify every output | **Zero rule violations, zero budget violations, zero storage-mode violations** |
 | Two-shop rule | Identical requests vs both shops; tolerances 0/2/5% | Decisions follow the rule; no mixed-shop build |
@@ -1050,6 +1055,13 @@ def generate_image_manifest(unified: Mapping[str, list[Any]], path: Optional[Pat
                             overwrite: bool = False) -> Path: ...                         # preserves filled entries when overwrite=False
 def image_coverage_summary(unified: Mapping[str, list[Any]],
                            manifest: Optional[Mapping[str, str]] = None) -> dict[str, Any]: ...
+# analytics.py (pure Data Science & analytics; Section 6 & 14)
+def compute_value_frontier(parts: list[Part], metric: str, *,
+                           z_threshold: Optional[float] = None) -> "pd.DataFrame": ...     # Pareto frontier + log-linear value outliers (never mixes CPU/GPU)
+def compute_budget_sensitivity_curve(req: Request, cats: dict[ShopId, list[Part]], *,
+                                     max_points: int = 9,
+                                     max_deterministic_time: float = 5.0) -> "pd.DataFrame": ...
+def detect_budget_sweet_spot(curve_df: "pd.DataFrame") -> Optional[dict[str, Any]]: ...    # Kneedle / max perpendicular distance elbow
 # explain.py
 def explain(rec: Recommendation) -> list[str]: ...
 def platform_balance_note(build: Build, req: Request, r11_result: Optional[RuleResult] = None) -> str: ...  # 8.4, 13
@@ -1060,7 +1072,16 @@ def to_csv(rec: Recommendation, path: str) -> None: ...
 def to_pdf(rec: Recommendation, path: str) -> None: ...
 ```
 
-`app.py` may call only `data_loader`, `recommender`, `manual_builder`, `media`, `rules.compatible_parts` / `rules.check_build`, `power`, `scoring.balance_indicator`, `explain` and `export`.
+`app.py` may call only `data_loader`, `recommender`, `manual_builder`, `analytics`, `media`, `rules.compatible_parts` / `rules.check_build`, `power`, `scoring.balance_indicator`, `explain` and `export`.
+
+**Thin FastAPI Bridge (`api/main.py`, `api/schemas.py`, `api/serializers.py`):**
+- Strictly transport, Pydantic validation, static asset mounting (`/assets/images`), CORS for local React Vite dev (`http://localhost:5173`, `http://127.0.0.1:5173`), and JSON/binary serialisation calling the exact same allowed `src/` service layer as `app/app.py` (zero business rules; never imports `ortools`, `sklearn`, `scipy`, `rapidfuzz`, `optimizer`, `tiers`, `reference_set`, `matching`, or `ml3_regression`).
+- Endpoints:
+  - `GET /api/health` · `GET /api/meta/options`
+  - `POST /api/auto/budget-list` · `POST /api/auto/recommend` · `POST /api/auto/compatible-parts` · `POST /api/auto/edit-build` · `POST /api/auto/fix-build` · `POST /api/auto/what-if`
+  - `GET /api/manual/catalogue` · `POST /api/manual/evaluate` · `POST /api/manual/compare`
+  - `GET /api/analytics/pareto` · `POST /api/analytics/budget-sensitivity` · `GET /api/analytics/shop-prices`
+  - `POST /api/export/csv` · `POST /api/export/pdf` (Auto Build or Manual Build via `manual_builder.to_recommendation`)
 
 ### 22.4 Constants in `src/config.py` (defaults)
 
@@ -1130,6 +1151,8 @@ def to_pdf(rec: Recommendation, path: str) -> None: ...
 | `TEST_SOLVE_MAX_DETERMINISTIC_TIME` | 5 **[ASSUMPTION]** (used by the property tests) | 22.8 |
 | `DATA_SOURCE` | `"sample"` until real files exist; `"real"` otherwise | 5.8 |
 | `SHOP_DISPLAY_NAMES_REAL` / `SHOP_DISPLAY_NAMES_SAMPLE` | `{"shop_a": "Gamestreet", "shop_b": "MSK Computers"}` / `{"shop_a": "Sample Shop A", "shop_b": "Sample Shop B"}` (single-line toggleable via `config.shop_display_name`) | 12, 13, 14, 15 |
+| `VALUE_OUTLIER_Z_THRESHOLD` | 1.0 (`±1.0σ` standardized residual on log-linear `score ~ a + b * ln(price_lkr)` separating `Undervalued Gem` / `Fair Value` / `Overpriced Outlier`) **[ASSUMPTION]** | 6, 14 (`analytics.py`) |
+| `SENSITIVITY_CURVE_DEFAULT_POINTS` | 9 (number of budget points sampled for live diminishing-returns sensitivity curve) **[ASSUMPTION]** | 6, 14 (`analytics.py`) |
 
 ### 22.5 Synthetic sample data (the "size guide" used by Section 5.8)
 
@@ -1202,7 +1225,8 @@ Every CPU has `cpu_gaming` and `cpu_mt`, every GPU `gpu_gaming` and `gpu_compute
 - **Options come from the catalogues:** the brand, SSD-size and HDD-size boxes list only values that exist among eligible parts (the supplied shops stock no AMD GPU, so the GPU-brand box shows Any and Nvidia). `SSD + HDD` stays selectable; while no case has a verified 3.5" bay the result is the explained SSD-only fallback (11.7).
 - **Data coverage tab:** per slot and shop, the number of products, the number eligible (all critical fields verified), and the number excluded with the missing field named (for example "33 GPUs excluded: length_mm and board_power_w missing").
 - **Required-slot counter:** `n / N required selected`, where N = 8 when a GPU is required and 7 otherwise.
-- **`st.session_state` keys:** Auto Build keys `request`, `recommendation`, `chosen_shop`, `builds` (shop id → Build), `locks` (set of slots), `storage_mode`, `fallback_offer`, `last_changes`, `data_source`; plus Manual Build keys `build_mode` (`"auto"` default / `"manual"`), `manual_selections`, `manual_smart_filter`, `manual_use_case`, `manual_resolution`, `manual_shop_overrides`, `manual_comparison`, and per-slot filter keys `manual_search_<slot>`, `manual_sort_<slot>`, `manual_flt_<slot>_<field>`. The UI stores and displays; it never computes a rule, score or price.
+- **`st.session_state` keys:** Auto Build keys `request`, `recommendation`, `chosen_shop`, `builds` (shop id → Build), `locks` (set of slots), `storage_mode`, `fallback_offer`, `last_changes`, `data_source`, `sensitivity_active_sig`; plus Manual Build keys `build_mode` (`"auto"` default / `"manual"`), `manual_selections`, `manual_smart_filter`, `manual_use_case`, `manual_resolution`, `manual_shop_overrides`, `manual_comparison`, and per-slot filter keys `manual_search_<slot>`, `manual_sort_<slot>`, `manual_flt_<slot>_<field>`. The UI stores and displays; it never computes a rule, score or price.
+- **React + Tailwind Frontend (`frontend/`, Phases 2–4):** Mirrors the same zero-business-logic rule over HTTP+JSON against `api/` via Vite dev proxy (`/api` and `/assets` -> `http://127.0.0.1:8000`). Uses a Modern Minimalist Light/Dark-Mix Blue design system (Dark Navy `#0F172A` sidebar with `#2563EB` active accent, Crisp Light `#F8FAFC`/`#FFFFFF` workspace, Emerald/Amber/Rose semantic states, `Plus Jakarta Sans` + `JetBrains Mono` typography), strict TypeScript contracts (`src/types/api.ts`), typed `fetch` client (`src/api/client.ts`), persistent App Shell (`Sidebar`, `TopHeader` with live backend status + `Data Coverage` & `Beginner Hardware Guide` drawers, `AcademicFooter` with mandatory price-date disclaimer and Section 19 dataset attributions). Phase 2 delivers the App Shell + typed client + live health/metadata/media verification; Phases 3 and 4 mount the full Auto Build and Manual Build screens.
 
 ### 22.8 Tests and the "zero violations" harness
 

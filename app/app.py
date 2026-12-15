@@ -1,8 +1,9 @@
 """SmartBuildLK Streamlit dashboard (UI only — zero business rules; Sections 3, 14, 22.3, 22.7).
 
 Allowed service calls (Section 22.3): ``data_loader``, ``recommender``, ``manual_builder``,
-``media``, ``rules``, ``power``, ``scoring``, ``explain``, and ``export``. This file stores
-and displays state; it never computes compatibility rules, scores, or optimisation logic.
+``analytics``, ``media``, ``rules``, ``power``, ``scoring``, ``explain``, and ``export``.
+This file stores and displays state; it never computes compatibility rules, scores, or
+optimisation logic.
 """
 from __future__ import annotations
 
@@ -12,11 +13,24 @@ from typing import Literal, Optional
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src import config, data_loader, explain, export, manual_builder, media, power, recommender, rules, scoring  # noqa: E402
+from src import (  # noqa: E402
+    analytics,
+    config,
+    data_loader,
+    explain,
+    export,
+    manual_builder,
+    media,
+    power,
+    recommender,
+    rules,
+    scoring,
+)
 from src.models import REQUIRED_SLOTS, Build, Part, Recommendation, Request, ShopId  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -157,6 +171,47 @@ def _load_image_manifest() -> dict[str, str]:
     return media.load_image_manifest()
 
 
+@st.cache_data(show_spinner=False)
+def _cached_value_frontier(source: str, metric: str) -> pd.DataFrame:
+    cats = _load_catalogues(source)
+    pooled = [p for lst in cats.values() for p in lst if not p.reference_only]
+    return analytics.compute_value_frontier(pooled, metric, data_source=source)
+
+
+@st.cache_data(show_spinner=False)
+def _cached_sensitivity_curve(
+    source: str,
+    uses: tuple[str, ...],
+    resolution: Optional[str],
+    budget_lkr: int,
+    cpu_brand: str,
+    gpu_brand: str,
+    storage_mode: str,
+    ssd_size_gb: Optional[int],
+    hdd_size_gb: Optional[int],
+    style: str,
+) -> pd.DataFrame:
+    cats = _load_catalogues(source)
+    req_probe = Request(
+        uses=uses,
+        resolution=resolution,          # type: ignore[arg-type]
+        budget_lkr=budget_lkr,
+        cpu_brand=cpu_brand,            # type: ignore[arg-type]
+        gpu_brand=gpu_brand,            # type: ignore[arg-type]
+        storage_mode=storage_mode,      # type: ignore[arg-type]
+        ssd_size_gb=ssd_size_gb,
+        hdd_size_gb=hdd_size_gb if storage_mode == "ssd_hdd" else None,
+        style=style,                    # type: ignore[arg-type]
+    )
+    return analytics.compute_budget_sensitivity_curve(
+        req_probe,
+        cats,
+        max_points=config.SENSITIVITY_CURVE_DEFAULT_POINTS,
+        max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME,
+        data_source=source,
+    )
+
+
 def _init_session_state() -> None:
     """Initialise all required Section 22.7 ``st.session_state`` keys."""
     defaults = {
@@ -179,6 +234,8 @@ def _init_session_state() -> None:
         "manual_shop_overrides": {"shop_a": {}, "shop_b": {}},
         "manual_compared": False,
         "manual_comparison": None,
+        # On-demand analytics state
+        "sensitivity_active_sig": None,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -286,15 +343,83 @@ def _clear_slot_filter_state(slot: str) -> None:
         st.session_state.pop(f"manual_flt_{slot}_{fkey}", None)
 
 with st.sidebar:
+    mode_options = ["auto", "manual"]
+    cur_mode = st.session_state.build_mode if st.session_state.build_mode in mode_options else "auto"
     build_mode = st.radio(
         "Build Mode",
-        options=["auto", "manual"],
-        index=0 if st.session_state.build_mode == "auto" else 1,
+        options=mode_options,
+        index=mode_options.index(cur_mode),
         format_func=lambda m: MODE_LABELS[m],
         horizontal=True,
     )
     st.session_state.build_mode = build_mode
     st.divider()
+
+
+def _plot_pareto_frontier(df: pd.DataFrame, metric: str, category_label: str) -> go.Figure:
+    """Build a Plotly Pareto Efficiency Frontier & Value-Outlier figure for one metric."""
+    color_map = {
+        "Undervalued Gem": "#16A34A",
+        "Fair Value": "#2563EB",
+        "Overpriced Outlier": "#DC2626",
+    }
+    fig = go.Figure()
+    for lbl in ("Undervalued Gem", "Fair Value", "Overpriced Outlier"):
+        sub = df[df["value_label"] == lbl]
+        if sub.empty:
+            continue
+        fig.add_trace(
+            go.Scatter(
+                x=sub["price_lkr"],
+                y=sub["score"],
+                mode="markers",
+                name=lbl,
+                marker=dict(
+                    color=color_map[lbl],
+                    size=[11 if p else 8 for p in sub["is_pareto"]],
+                    symbol=["diamond" if p else "circle" for p in sub["is_pareto"]],
+                    line=dict(width=1, color="#0F172A"),
+                ),
+                customdata=sub[["name", "shop_display", "tier_label", "z_score", "is_pareto"]].to_numpy(),
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Lowest shop: %{customdata[1]}<br>"
+                    "Price: LKR %{x:,}<br>"
+                    "Score: %{y:.1f} (Tier: %{customdata[2]})<br>"
+                    "Residual z: %{customdata[3]:+.2f} | Pareto: %{customdata[4]}<extra></extra>"
+                ),
+            )
+        )
+    pareto_df = df[df["is_pareto"]].sort_values("price_lkr")
+    if len(pareto_df) >= 2:
+        fig.add_trace(
+            go.Scatter(
+                x=pareto_df["price_lkr"],
+                y=pareto_df["score"],
+                mode="lines",
+                name="Pareto Frontier (Best Score / LKR)",
+                line=dict(color="#0F766E", width=2.5, shape="hv"),
+            )
+        )
+    trend_df = df.sort_values("price_lkr")
+    if len(trend_df) >= 3:
+        fig.add_trace(
+            go.Scatter(
+                x=trend_df["price_lkr"],
+                y=trend_df["trend_score"],
+                mode="lines",
+                name="Log-Linear Trend",
+                line=dict(color="#64748B", width=1.6, dash="dash"),
+            )
+        )
+    fig.update_layout(
+        title=f"{category_label} Pareto Frontier & Value Outliers — {metric} (n={len(df)})",
+        xaxis_title="Lowest Shop Price (LKR)",
+        yaxis_title=f"{config.METRICS[metric]['label']} ({metric})",
+        legend=dict(orientation="h", yanchor="bottom", y=-0.28, xanchor="left", x=0),
+        margin=dict(t=50, b=85, l=55, r=20),
+    )
+    return fig
 
 
 def _render_manual_build(cats: dict[ShopId, list[Part]], source: str) -> None:
@@ -1220,42 +1345,54 @@ with tab_charts:
         )
         st.plotly_chart(fig_split, width="stretch")
 
+    # Chart 2 & 3: Pareto Efficiency Frontier & Value-for-Money Outliers (CPU & GPU strictly separate; Section 6)
+    st.subheader("Pareto Efficiency Frontier & Value Outliers")
+    st.caption(
+        f"Lowest stocked LKR price per unique product across {_shop_label('shop_a', source)} and "
+        f"{_shop_label('shop_b', source)}. Outliers use ±{config.VALUE_OUTLIER_Z_THRESHOLD:.1f}σ log-linear residuals "
+        "(CPU and GPU scores are plotted strictly on separate scales)."
+    )
     c_left, c_right = st.columns(2)
-    pooled_parts = [p for lst in cats.values() for p in lst if not p.reference_only]
     cpu_metric_plot = config.USE_PROFILES[active_req.uses[0]]["cpu_metric"]
-    cpu_pts = [
-        {
-            "Name": p.name, "Shop": _shop_label(p.shop, source), "Price (LKR)": p.price_lkr,
-            "Score": p.metrics[cpu_metric_plot].score,
-            "Tier": TIER_NAMES.get(p.metrics[cpu_metric_plot].tier, "n/a") if p.metrics[cpu_metric_plot].tier is not None else "n/a",
-        }
-        for p in pooled_parts
-        if p.slot == "cpu" and cpu_metric_plot in p.metrics and p.price_lkr is not None
-    ]
-    if cpu_pts:
-        fig_cpu = px.scatter(
-            pd.DataFrame(cpu_pts), x="Price (LKR)", y="Score", color="Tier", hover_name="Name",
-            title=f"CPU Price vs {cpu_metric_plot} (n={len(cpu_pts)}, percentile bands)",
-        )
-        c_left.plotly_chart(fig_cpu, width="stretch")
+    cpu_frontier_df = _cached_value_frontier(source, cpu_metric_plot)
+    if not cpu_frontier_df.empty:
+        c_left.plotly_chart(_plot_pareto_frontier(cpu_frontier_df, cpu_metric_plot, "CPU"), width="stretch")
 
     gpu_metric_plot = config.USE_PROFILES[active_req.uses[0]]["gpu_metric"] or "gpu_gaming"
-    gpu_pts = [
-        {
-            "Name": p.name, "Shop": _shop_label(p.shop, source), "Price (LKR)": p.price_lkr,
-            "Score": p.metrics[gpu_metric_plot].score,
-            "Tier": TIER_NAMES.get(p.metrics[gpu_metric_plot].tier, "n/a") if p.metrics[gpu_metric_plot].tier is not None else "n/a",
-        }
-        for p in pooled_parts
-        if p.slot == "gpu" and gpu_metric_plot in p.metrics and p.price_lkr is not None
-    ]
-    if gpu_pts:
-        fig_gpu = px.scatter(
-            pd.DataFrame(gpu_pts), x="Price (LKR)", y="Score", color="Tier", hover_name="Name",
-            title=f"GPU Price vs {gpu_metric_plot} (n={len(gpu_pts)}, percentile bands)",
-        )
-        c_right.plotly_chart(fig_gpu, width="stretch")
+    gpu_frontier_df = _cached_value_frontier(source, gpu_metric_plot)
+    if not gpu_frontier_df.empty:
+        c_right.plotly_chart(_plot_pareto_frontier(gpu_frontier_df, gpu_metric_plot, "GPU"), width="stretch")
 
+    # Compact "Top Undervalued Gems" table
+    gems_cols = st.columns(2)
+    for col_g, fdf, g_title in (
+        (gems_cols[0], cpu_frontier_df, f"Top Undervalued CPU Gems ({cpu_metric_plot})"),
+        (gems_cols[1], gpu_frontier_df, f"Top Undervalued GPU Gems ({gpu_metric_plot})"),
+    ):
+        gems = fdf[fdf["value_label"] == "Undervalued Gem"].sort_values("z_score", ascending=False).head(5)
+        with col_g:
+            st.markdown(f"**{g_title}**")
+            if gems.empty:
+                st.caption("No parts exceeded the +1.0σ outlier threshold for this metric.")
+            else:
+                st.dataframe(
+                    gems[["name", "shop_display", "price_lkr", "score", "z_score", "is_pareto"]].rename(
+                        columns={
+                            "name": "Product",
+                            "shop_display": "Cheapest Shop",
+                            "price_lkr": "Price (LKR)",
+                            "score": "Score",
+                            "z_score": "Value z",
+                            "is_pareto": "Pareto",
+                        }
+                    ),
+                    width="stretch",
+                    hide_index=True,
+                )
+
+    st.divider()
+
+    # Chart 4: Paired Shop Price Comparison
     a_map = {p.name: p.price_lkr for p in cats.get("shop_a", []) if not p.reference_only}
     b_map = {p.name: p.price_lkr for p in cats.get("shop_b", []) if not p.reference_only}
     shared_names = sorted(set(a_map) & set(b_map))
@@ -1279,19 +1416,93 @@ with tab_charts:
         )
         st.plotly_chart(fig_cmp, width="stretch")
 
-    # Chart 5: Budget vs Suitability curve (Section 14)
-    if budgets:
-        idxs = sorted({0, min(2, len(budgets) - 1), min(6, len(budgets) - 1), min(12, len(budgets) - 1), min(20, len(budgets) - 1)})
-        sample_b = tuple(budgets[i] for i in idxs)
-        curve_pts = _cached_budget_curve(
-            source, active_req.uses, active_req.resolution, active_req.storage_mode, active_req.style, sample_b,
-        )
-        if curve_pts:
-            fig_curve = px.line(
-                pd.DataFrame(curve_pts), x="Budget (LKR)", y="Suitability", color="Shop", markers=True,
-                title=f"Budget vs Suitability Curve ({len(sample_b)} budget steps, {config.STORAGE_MODE_LABELS[active_req.storage_mode]})",
+    st.divider()
+
+    # Chart 5: On-Demand Live Budget Sensitivity & Diminishing Returns ("Sweet Spot") Curve
+    st.subheader("Live Budget Sensitivity & Diminishing Returns Curve")
+    st.caption(
+        "Solves your exact active request across representative budgets to reveal hardware tier jumps and "
+        "the Kneedle 'Sweet Spot' where diminishing returns set in."
+    )
+    req_sig = (
+        source, active_req.uses, active_req.resolution, active_req.budget_lkr,
+        active_req.cpu_brand, active_req.gpu_brand, active_req.storage_mode,
+        active_req.ssd_size_gb, active_req.hdd_size_gb, active_req.style,
+    )
+    if st.button("Run Budget Sensitivity Analysis", key="run_sensitivity_btn"):
+        st.session_state.sensitivity_active_sig = req_sig
+
+    if st.session_state.sensitivity_active_sig == req_sig:
+        sens_df = _cached_sensitivity_curve(*req_sig)
+        if not sens_df.empty:
+            sweet = analytics.detect_budget_sweet_spot(sens_df)
+            if sweet is not None:
+                st.success(sweet["summary"])
+
+            fig_sens = go.Figure()
+            fig_sens.add_trace(
+                go.Scatter(
+                    x=sens_df["budget_lkr"],
+                    y=sens_df["suitability_pct"],
+                    mode="lines+markers",
+                    name="Best Single-Shop Suitability (%)",
+                    line=dict(color="#2563EB", width=2.5),
+                    marker=dict(size=8),
+                    customdata=sens_df[["chosen_shop_display", "total_price_lkr", "key_upgrade"]].to_numpy(),
+                    hovertemplate=(
+                        "<b>Budget: LKR %{x:,}</b><br>"
+                        "Suitability: %{y:.1f}%<br>"
+                        "Shop: %{customdata[0]} (Total: LKR %{customdata[1]:,})<br>"
+                        "Key change: %{customdata[2]}<extra></extra>"
+                    ),
+                )
             )
-            st.plotly_chart(fig_curve, width="stretch")
+            if sweet is not None:
+                fig_sens.add_trace(
+                    go.Scatter(
+                        x=[sweet["budget_lkr"]],
+                        y=[sweet["suitability_pct"]],
+                        mode="markers+text",
+                        name="Sweet Spot (Kneedle Elbow)",
+                        marker=dict(color="#16A34A", size=14, symbol="star"),
+                        text=["Sweet Spot"],
+                        textposition="top center",
+                    )
+                )
+            fig_sens.add_vline(
+                x=active_req.budget_lkr,
+                line_dash="dot",
+                line_color="#EA580C",
+                annotation_text=f"Current: LKR {active_req.budget_lkr:,}",
+                annotation_position="top right",
+            )
+            fig_sens.update_layout(
+                title=f"Budget Sensitivity & Diminishing Returns (n={len(sens_df)} budgets, {config.STORAGE_MODE_LABELS[active_req.storage_mode]})",
+                xaxis_title="Budget (LKR)",
+                yaxis_title="Suitability (%)",
+                margin=dict(t=55, b=45, l=55, r=25),
+            )
+            st.plotly_chart(fig_sens, width="stretch")
+
+            st.dataframe(
+                sens_df[[
+                    "budget_lkr", "total_price_lkr", "chosen_shop_display",
+                    "suitability_pct", "marginal_gain_per_100k", "key_upgrade",
+                ]].rename(
+                    columns={
+                        "budget_lkr": "Budget (LKR)",
+                        "total_price_lkr": "Build Total (LKR)",
+                        "chosen_shop_display": "Chosen Shop",
+                        "suitability_pct": "Suitability (%)",
+                        "marginal_gain_per_100k": "Gain / 100k LKR",
+                        "key_upgrade": "Key Hardware Upgrade",
+                    }
+                ),
+                width="stretch",
+                hide_index=True,
+            )
+        else:
+            st.info("Not enough feasible budget points to compute a sensitivity curve for this request.")
 
 with tab_explain:
     st.subheader("Why These Parts Were Chosen")

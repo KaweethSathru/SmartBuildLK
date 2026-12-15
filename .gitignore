@@ -17,3 +17,9 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Frontend (React + Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.local

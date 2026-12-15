@@ -337,6 +337,10 @@ SOLVE_TIME_LIMIT_S: int = 60               # wall-clock safety cap only
 SOLVE_MAX_DETERMINISTIC_TIME: int = 20
 TEST_SOLVE_MAX_DETERMINISTIC_TIME: int = 5  # [ASSUMPTION] property tests (22.8)
 
+# Analytics (Section 6 & 14: Pareto value anomaly detection & sensitivity curve)
+VALUE_OUTLIER_Z_THRESHOLD: float = 1.0      # [ASSUMPTION] +-1.0 sigma log-linear residual cutoff
+SENSITIVITY_CURVE_DEFAULT_POINTS: int = 9   # [ASSUMPTION] budget points for live sensitivity curve
+
 # ---------------------------------------------------------------------------
 # Catalogue columns (Section 22.2), in a fixed order
 # ---------------------------------------------------------------------------
