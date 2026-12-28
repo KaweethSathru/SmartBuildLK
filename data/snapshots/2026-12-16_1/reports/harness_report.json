@@ -1,0 +1,9 @@
+{
+  "snapshot_id": "2026-12-16_1",
+  "passed": true,
+  "checked_at": "2026-12-23T16:27:14Z",
+  "total_requests": 24,
+  "total_solves": 48,
+  "violations_count": 0,
+  "violations": []
+}

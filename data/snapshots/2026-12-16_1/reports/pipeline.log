@@ -1,0 +1,26 @@
+
+=== [2026-12-23T16:12:49Z] Starting job_20261223_161249_2c574a7b: D:\Developments\SmartBuildLK\.venv\Scripts\python.exe -m src.refresh_pipeline --snapshot 2026-12-16_1 --stages upload,validate,clean,link --job-id job_20261223_161249_2c574a7b ===
+{
+  "snapshot_id": "2026-12-16_1",
+  "completed_stages": [
+    "upload",
+    "validate",
+    "clean",
+    "link"
+  ]
+}
+
+=== [2026-12-23T16:24:57Z] Starting job_20261223_162457_3a36c327: D:\Developments\SmartBuildLK\.venv\Scripts\python.exe -m src.refresh_pipeline --snapshot 2026-12-16_1 --stages build_catalogues,ml3_apply,reference_set,tiers,price_model,match_model_retrain,harness,diff --job-id job_20261223_162457_3a36c327 ===
+{
+  "snapshot_id": "2026-12-16_1",
+  "completed_stages": [
+    "build_catalogues",
+    "ml3_apply",
+    "reference_set",
+    "tiers",
+    "price_model",
+    "match_model_retrain",
+    "harness",
+    "diff"
+  ]
+}

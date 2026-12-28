@@ -1,0 +1,824 @@
+{
+  "snapshot_id": "2026-11-14_1",
+  "data_source": "real",
+  "config": {
+    "PRICE_MODEL_MIN_ROWS": 20,
+    "PRICE_MODEL_CV_REPEATS": 5,
+    "PRICE_MODEL_MAX_MAPE": 15.0,
+    "PRICE_MODEL_MIN_GAIN_PCT": 20,
+    "PRICE_MODEL_INTERVAL_COVERAGE": 0.8,
+    "FAIR_PRICE_ROUNDING_LKR": 500,
+    "HIST_GB_MIN_SAMPLES_LEAF": 5,
+    "RANDOM_SEED": 42
+  },
+  "passing_slots": [
+    "cpu",
+    "ram",
+    "gpu"
+  ],
+  "failing_slots": [
+    "cooler",
+    "motherboard",
+    "ssd",
+    "psu",
+    "case"
+  ],
+  "skipped_slots": [
+    "hdd"
+  ],
+  "slots": {
+    "cpu": {
+      "slot": "cpu",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 42,
+      "n_train": 42,
+      "n_flagged": 0,
+      "n_groups": 39,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "cores",
+          "threads",
+          "boost_clock_ghz",
+          "cache_mb",
+          "processor_power_w",
+          "cpu_gaming_score",
+          "cpu_mt_score"
+        ],
+        "categorical": [
+          "socket",
+          "brand",
+          "integrated_graphics"
+        ],
+        "tokens": [
+          "tok_x3d",
+          "tok_unlocked"
+        ],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "amd",
+        "intel"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 35793.92,
+          "mae_sd": 464.87,
+          "mape_mean": 39.67,
+          "mape_sd": 0.65,
+          "medape_mean": 34.65,
+          "medape_sd": 2.28,
+          "log_r2_mean": -0.1716,
+          "log_r2_sd": 0.0411
+        },
+        "ridge": {
+          "mae_mean": 10590.98,
+          "mae_sd": 504.15,
+          "mape_mean": 12.68,
+          "mape_sd": 0.29,
+          "medape_mean": 9.43,
+          "medape_sd": 0.48,
+          "log_r2_mean": 0.9032,
+          "log_r2_sd": 0.0039
+        },
+        "random_forest": {
+          "mae_mean": 13219.61,
+          "mae_sd": 927.19,
+          "mape_mean": 15.7,
+          "mape_sd": 0.94,
+          "medape_mean": 13.66,
+          "medape_sd": 1.03,
+          "log_r2_mean": 0.8522,
+          "log_r2_sd": 0.0205
+        },
+        "hist_gb": {
+          "mae_mean": 11979.66,
+          "mae_sd": 1346.17,
+          "mape_mean": 13.91,
+          "mape_sd": 1.5,
+          "medape_mean": 11.81,
+          "medape_sd": 2.29,
+          "log_r2_mean": 0.8865,
+          "log_r2_sd": 0.0244
+        }
+      },
+      "chosen_model": "ridge",
+      "mae_gain_pct": 70.41,
+      "gate": {
+        "passed": true,
+        "reasons": [
+          "PASS: ridge CV MAPE 12.68% <= 15.0% and MAE gain +70.4% >= 20%"
+        ]
+      },
+      "interval": {
+        "target_coverage": 0.8,
+        "conformal_q": 0.22712,
+        "approx_half_width_pct": 25.5,
+        "empirical_coverage_pct": 83.33
+      },
+      "model_id": "cpu:ridge:2026-11-14_1",
+      "label_counts": {
+        "good_deal": 5,
+        "fair": 64,
+        "overpriced": 9
+      },
+      "published_shop_rows": 78
+    },
+    "cooler": {
+      "slot": "cooler",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 25,
+      "n_train": 23,
+      "n_flagged": 2,
+      "n_groups": 23,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "supported_power_w",
+          "cooler_height_mm"
+        ],
+        "categorical": [
+          "brand"
+        ],
+        "tokens": [
+          "tok_dual_tower",
+          "tok_argb"
+        ],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "arctic",
+        "gamdias",
+        "noctua",
+        "other"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 8639.94,
+          "mae_sd": 312.81,
+          "mape_mean": 47.92,
+          "mape_sd": 2.25,
+          "medape_mean": 45.08,
+          "medape_sd": 4.44,
+          "log_r2_mean": -0.2313,
+          "log_r2_sd": 0.0869
+        },
+        "ridge": {
+          "mae_mean": 5001.91,
+          "mae_sd": 515.63,
+          "mape_mean": 28.13,
+          "mape_sd": 2.02,
+          "medape_mean": 23.69,
+          "medape_sd": 1.26,
+          "log_r2_mean": 0.5097,
+          "log_r2_sd": 0.0995
+        },
+        "random_forest": {
+          "mae_mean": 5264.47,
+          "mae_sd": 566.42,
+          "mape_mean": 26.07,
+          "mape_sd": 2.43,
+          "medape_mean": 24.88,
+          "medape_sd": 3.88,
+          "log_r2_mean": 0.5266,
+          "log_r2_sd": 0.135
+        },
+        "hist_gb": {
+          "mae_mean": 6214.73,
+          "mae_sd": 905.48,
+          "mape_mean": 33.84,
+          "mape_sd": 4.42,
+          "medape_mean": 24.65,
+          "medape_sd": 1.94,
+          "log_r2_mean": 0.2774,
+          "log_r2_sd": 0.2434
+        }
+      },
+      "chosen_model": "random_forest",
+      "mae_gain_pct": 39.07,
+      "gate": {
+        "passed": false,
+        "reasons": [
+          "CV MAPE 26.07% > 15.0%"
+        ]
+      },
+      "interval": null,
+      "model_id": null,
+      "label_counts": {
+        "good_deal": 0,
+        "fair": 0,
+        "overpriced": 0
+      },
+      "published_shop_rows": 0
+    },
+    "motherboard": {
+      "slot": "motherboard",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 59,
+      "n_train": 59,
+      "n_flagged": 0,
+      "n_groups": 59,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "board_class"
+        ],
+        "categorical": [
+          "socket",
+          "chipset",
+          "memory_type",
+          "form_factor",
+          "brand"
+        ],
+        "tokens": [
+          "tok_wifi"
+        ],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "asrock",
+        "asus",
+        "msi"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 43676.03,
+          "mae_sd": 142.43,
+          "mape_mean": 53.74,
+          "mape_sd": 0.79,
+          "medape_mean": 43.56,
+          "medape_sd": 2.54,
+          "log_r2_mean": -0.0163,
+          "log_r2_sd": 0.009
+        },
+        "ridge": {
+          "mae_mean": 18321.9,
+          "mae_sd": 233.73,
+          "mape_mean": 17.19,
+          "mape_sd": 0.53,
+          "medape_mean": 13.42,
+          "medape_sd": 1.3,
+          "log_r2_mean": 0.8631,
+          "log_r2_sd": 0.0076
+        },
+        "random_forest": {
+          "mae_mean": 18611.67,
+          "mae_sd": 664.51,
+          "mape_mean": 17.24,
+          "mape_sd": 0.53,
+          "medape_mean": 14.2,
+          "medape_sd": 1.51,
+          "log_r2_mean": 0.8576,
+          "log_r2_sd": 0.0116
+        },
+        "hist_gb": {
+          "mae_mean": 17588.33,
+          "mae_sd": 925.32,
+          "mape_mean": 16.96,
+          "mape_sd": 1.09,
+          "medape_mean": 13.85,
+          "medape_sd": 1.48,
+          "log_r2_mean": 0.8777,
+          "log_r2_sd": 0.0114
+        }
+      },
+      "chosen_model": "ridge",
+      "mae_gain_pct": 58.05,
+      "gate": {
+        "passed": false,
+        "reasons": [
+          "CV MAPE 17.19% > 15.0%"
+        ]
+      },
+      "interval": null,
+      "model_id": null,
+      "label_counts": {
+        "good_deal": 0,
+        "fair": 0,
+        "overpriced": 0
+      },
+      "published_shop_rows": 0
+    },
+    "ram": {
+      "slot": "ram",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 32,
+      "n_train": 32,
+      "n_flagged": 0,
+      "n_groups": 32,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "capacity_gb",
+          "speed_mhz",
+          "module_count"
+        ],
+        "categorical": [
+          "ddr_generation",
+          "brand"
+        ],
+        "tokens": [
+          "tok_rgb"
+        ],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "adata",
+        "corsair",
+        "other",
+        "team"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 108044.32,
+          "mae_sd": 4207.5,
+          "mape_mean": 83.61,
+          "mape_sd": 8.65,
+          "medape_mean": 66.74,
+          "medape_sd": 4.3,
+          "log_r2_mean": -0.1492,
+          "log_r2_sd": 0.0711
+        },
+        "ridge": {
+          "mae_mean": 51497.6,
+          "mae_sd": 8577.28,
+          "mape_mean": 25.58,
+          "mape_sd": 4.23,
+          "medape_mean": 19.18,
+          "medape_sd": 3.5,
+          "log_r2_mean": 0.8814,
+          "log_r2_sd": 0.0313
+        },
+        "random_forest": {
+          "mae_mean": 19168.32,
+          "mae_sd": 2979.87,
+          "mape_mean": 14.01,
+          "mape_sd": 1.78,
+          "medape_mean": 9.48,
+          "medape_sd": 0.8,
+          "log_r2_mean": 0.952,
+          "log_r2_sd": 0.0126
+        },
+        "hist_gb": {
+          "mae_mean": 24673.48,
+          "mae_sd": 3138.73,
+          "mape_mean": 17.45,
+          "mape_sd": 3.03,
+          "medape_mean": 12.32,
+          "medape_sd": 1.45,
+          "log_r2_mean": 0.9372,
+          "log_r2_sd": 0.0187
+        }
+      },
+      "chosen_model": "random_forest",
+      "mae_gain_pct": 82.26,
+      "gate": {
+        "passed": true,
+        "reasons": [
+          "PASS: random_forest CV MAPE 14.01% <= 15.0% and MAE gain +82.3% >= 20%"
+        ]
+      },
+      "interval": {
+        "target_coverage": 0.8,
+        "conformal_q": 0.21248,
+        "approx_half_width_pct": 23.7,
+        "empirical_coverage_pct": 84.38
+      },
+      "model_id": "ram:random_forest:2026-11-14_1",
+      "label_counts": {
+        "good_deal": 6,
+        "fair": 51,
+        "overpriced": 7
+      },
+      "published_shop_rows": 64
+    },
+    "ssd": {
+      "slot": "ssd",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 22,
+      "n_train": 22,
+      "n_flagged": 0,
+      "n_groups": 22,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "capacity_gb"
+        ],
+        "categorical": [
+          "storage_type",
+          "brand"
+        ],
+        "tokens": [],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "addlink",
+        "crucial",
+        "kingston",
+        "lexar",
+        "other",
+        "samsung"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 37953.21,
+          "mae_sd": 326.13,
+          "mape_mean": 61.39,
+          "mape_sd": 1.28,
+          "medape_mean": 51.13,
+          "medape_sd": 2.52,
+          "log_r2_mean": -0.0616,
+          "log_r2_sd": 0.0108
+        },
+        "ridge": {
+          "mae_mean": 16365.82,
+          "mae_sd": 788.96,
+          "mape_mean": 23.69,
+          "mape_sd": 1.19,
+          "medape_mean": 18.82,
+          "medape_sd": 1.64,
+          "log_r2_mean": 0.8373,
+          "log_r2_sd": 0.0152
+        },
+        "random_forest": {
+          "mae_mean": 19688.48,
+          "mae_sd": 1290.57,
+          "mape_mean": 23.76,
+          "mape_sd": 1.71,
+          "medape_mean": 16.95,
+          "medape_sd": 1.39,
+          "log_r2_mean": 0.7812,
+          "log_r2_sd": 0.0205
+        },
+        "hist_gb": {
+          "mae_mean": 23683.38,
+          "mae_sd": 3743.5,
+          "mape_mean": 31.94,
+          "mape_sd": 8.37,
+          "medape_mean": 27.49,
+          "medape_sd": 6.27,
+          "log_r2_mean": 0.6664,
+          "log_r2_sd": 0.1092
+        }
+      },
+      "chosen_model": "ridge",
+      "mae_gain_pct": 56.88,
+      "gate": {
+        "passed": false,
+        "reasons": [
+          "CV MAPE 23.69% > 15.0%"
+        ]
+      },
+      "interval": null,
+      "model_id": null,
+      "label_counts": {
+        "good_deal": 0,
+        "fair": 0,
+        "overpriced": 0
+      },
+      "published_shop_rows": 0
+    },
+    "hdd": {
+      "slot": "hdd",
+      "skipped": true,
+      "skip_reason": "n_train=15 < PRICE_MODEL_MIN_ROWS (20)",
+      "n_total": 15,
+      "n_train": 15,
+      "n_flagged": 0,
+      "n_groups": 15,
+      "n_splits": 0,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "capacity_gb"
+        ],
+        "categorical": [
+          "brand"
+        ],
+        "tokens": [
+          "tok_surveillance"
+        ],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "other",
+        "seagate",
+        "western digital"
+      ],
+      "candidates": {},
+      "chosen_model": null,
+      "mae_gain_pct": null,
+      "gate": {
+        "passed": false,
+        "reasons": [
+          "n_train=15 < PRICE_MODEL_MIN_ROWS (20)"
+        ]
+      },
+      "interval": null,
+      "model_id": null,
+      "label_counts": {
+        "good_deal": 0,
+        "fair": 0,
+        "overpriced": 0
+      },
+      "published_shop_rows": 0
+    },
+    "gpu": {
+      "slot": "gpu",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 33,
+      "n_train": 33,
+      "n_flagged": 0,
+      "n_groups": 16,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "gpu_gaming_score",
+          "gpu_compute_score",
+          "vram_gb",
+          "board_power_w",
+          "length_mm"
+        ],
+        "categorical": [
+          "brand"
+        ],
+        "tokens": [
+          "tok_oc"
+        ],
+        "dropped_tokens": [
+          "rgb",
+          "white"
+        ]
+      },
+      "brands": [
+        "asus",
+        "gigabyte",
+        "msi",
+        "zotac"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 254356.24,
+          "mae_sd": 2668.81,
+          "mape_mean": 64.36,
+          "mape_sd": 2.49,
+          "medape_mean": 51.0,
+          "medape_sd": 1.87,
+          "log_r2_mean": -0.2366,
+          "log_r2_sd": 0.0386
+        },
+        "ridge": {
+          "mae_mean": 99696.12,
+          "mae_sd": 49994.89,
+          "mape_mean": 10.71,
+          "mape_sd": 2.16,
+          "medape_mean": 6.41,
+          "medape_sd": 0.76,
+          "log_r2_mean": 0.9688,
+          "log_r2_sd": 0.0148
+        },
+        "random_forest": {
+          "mae_mean": 153773.51,
+          "mae_sd": 12752.72,
+          "mape_mean": 19.05,
+          "mape_sd": 1.61,
+          "medape_mean": 12.09,
+          "medape_sd": 0.77,
+          "log_r2_mean": 0.689,
+          "log_r2_sd": 0.0665
+        },
+        "hist_gb": {
+          "mae_mean": 190817.49,
+          "mae_sd": 11767.29,
+          "mape_mean": 32.17,
+          "mape_sd": 1.85,
+          "medape_mean": 20.42,
+          "medape_sd": 2.48,
+          "log_r2_mean": 0.5913,
+          "log_r2_sd": 0.068
+        }
+      },
+      "chosen_model": "ridge",
+      "mae_gain_pct": 60.8,
+      "gate": {
+        "passed": true,
+        "reasons": [
+          "PASS: ridge CV MAPE 10.71% <= 15.0% and MAE gain +60.8% >= 20%"
+        ]
+      },
+      "interval": {
+        "target_coverage": 0.8,
+        "conformal_q": 0.16475,
+        "approx_half_width_pct": 17.9,
+        "empirical_coverage_pct": 84.85
+      },
+      "model_id": "gpu:ridge:2026-11-14_1",
+      "label_counts": {
+        "good_deal": 7,
+        "fair": 51,
+        "overpriced": 3
+      },
+      "published_shop_rows": 61
+    },
+    "psu": {
+      "slot": "psu",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 42,
+      "n_train": 42,
+      "n_flagged": 0,
+      "n_groups": 42,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "rated_wattage_w"
+        ],
+        "categorical": [
+          "brand"
+        ],
+        "tokens": [
+          "tok_gold",
+          "tok_bronze",
+          "tok_platinum",
+          "tok_modular"
+        ],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "antec",
+        "asus",
+        "corsair",
+        "gamdias",
+        "msi",
+        "nzxt",
+        "thermaltake"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 26106.61,
+          "mae_sd": 631.35,
+          "mape_mean": 50.66,
+          "mape_sd": 3.4,
+          "medape_mean": 46.05,
+          "medape_sd": 4.05,
+          "log_r2_mean": -0.1405,
+          "log_r2_sd": 0.0504
+        },
+        "ridge": {
+          "mae_mean": 9286.25,
+          "mae_sd": 2538.21,
+          "mape_mean": 17.82,
+          "mape_sd": 1.35,
+          "medape_mean": 14.53,
+          "medape_sd": 1.56,
+          "log_r2_mean": 0.8811,
+          "log_r2_sd": 0.0694
+        },
+        "random_forest": {
+          "mae_mean": 14634.42,
+          "mae_sd": 990.86,
+          "mape_mean": 23.38,
+          "mape_sd": 2.37,
+          "medape_mean": 17.28,
+          "medape_sd": 2.19,
+          "log_r2_mean": 0.7386,
+          "log_r2_sd": 0.0342
+        },
+        "hist_gb": {
+          "mae_mean": 12854.24,
+          "mae_sd": 2136.03,
+          "mape_mean": 20.41,
+          "mape_sd": 2.97,
+          "medape_mean": 14.07,
+          "medape_sd": 3.31,
+          "log_r2_mean": 0.7994,
+          "log_r2_sd": 0.078
+        }
+      },
+      "chosen_model": "ridge",
+      "mae_gain_pct": 64.43,
+      "gate": {
+        "passed": false,
+        "reasons": [
+          "CV MAPE 17.82% > 15.0%"
+        ]
+      },
+      "interval": null,
+      "model_id": null,
+      "label_counts": {
+        "good_deal": 0,
+        "fair": 0,
+        "overpriced": 0
+      },
+      "published_shop_rows": 0
+    },
+    "case": {
+      "slot": "case",
+      "skipped": false,
+      "skip_reason": null,
+      "n_total": 37,
+      "n_train": 37,
+      "n_flagged": 0,
+      "n_groups": 37,
+      "n_splits": 5,
+      "cv_repeats": 5,
+      "features": {
+        "numeric": [
+          "case_class",
+          "max_gpu_length_mm",
+          "max_cooler_height_mm"
+        ],
+        "categorical": [
+          "brand"
+        ],
+        "tokens": [
+          "tok_glass",
+          "tok_argb"
+        ],
+        "dropped_tokens": []
+      },
+      "brands": [
+        "asus",
+        "corsair",
+        "gamdias",
+        "msi",
+        "other"
+      ],
+      "candidates": {
+        "median_baseline": {
+          "mae_mean": 25607.57,
+          "mae_sd": 577.82,
+          "mape_mean": 65.11,
+          "mape_sd": 1.08,
+          "medape_mean": 58.96,
+          "medape_sd": 7.24,
+          "log_r2_mean": -0.0743,
+          "log_r2_sd": 0.0383
+        },
+        "ridge": {
+          "mae_mean": 14961.53,
+          "mae_sd": 738.64,
+          "mape_mean": 30.97,
+          "mape_sd": 2.13,
+          "medape_mean": 25.64,
+          "medape_sd": 2.75,
+          "log_r2_mean": 0.695,
+          "log_r2_sd": 0.0355
+        },
+        "random_forest": {
+          "mae_mean": 14271.84,
+          "mae_sd": 1238.13,
+          "mape_mean": 30.62,
+          "mape_sd": 2.05,
+          "medape_mean": 27.5,
+          "medape_sd": 2.07,
+          "log_r2_mean": 0.6481,
+          "log_r2_sd": 0.0322
+        },
+        "hist_gb": {
+          "mae_mean": 14853.44,
+          "mae_sd": 2178.06,
+          "mape_mean": 32.74,
+          "mape_sd": 4.8,
+          "medape_mean": 23.93,
+          "medape_sd": 5.15,
+          "log_r2_mean": 0.6592,
+          "log_r2_sd": 0.0721
+        }
+      },
+      "chosen_model": "ridge",
+      "mae_gain_pct": 41.57,
+      "gate": {
+        "passed": false,
+        "reasons": [
+          "CV MAPE 30.97% > 15.0%"
+        ]
+      },
+      "interval": null,
+      "model_id": null,
+      "label_counts": {
+        "good_deal": 0,
+        "fair": 0,
+        "overpriced": 0
+      },
+      "published_shop_rows": 0
+    }
+  },
+  "artifacts": {
+    "joblib": "price_model_2026-11-14_1.joblib",
+    "metrics_json": "price_model_2026-11-14_1_metrics.json"
+  }
+}

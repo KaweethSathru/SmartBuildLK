@@ -1,0 +1,4 @@
+product_id,shop,shop_product_name,metric,release_year,cores,threads,boost_clock_ghz,l3_cache_mb,has_3d_vcache,tdp_w,brand,source_url,date_verified
+shop_a:cpu:0013,shop_a,AMD RYZEN 5 PRO 8600G UP TO 5GHZ 6-CORES 12-THREADS) 16M CACHE,cpu_mt,2024,6,12,5.0,16.0,0,65,AMD,https://www.amd.com/en/products/processors/desktops/ryzen-pro/8000-series/amd-ryzen-5-pro-8600g.html,2026-12-18
+shop_b:cpu:0012,shop_b,AMD RYZEN 5 PRO 8600G UP TO 5GHZ 6-CORES 12-THREADS) 16M CACHE,cpu_mt,2024,6,12,5.0,16.0,0,65,AMD,https://www.amd.com/en/products/processors/desktops/ryzen-pro/8000-series/amd-ryzen-5-pro-8600g.html,2026-12-18
+shop_a:cpu:0040,shop_a,SYNTHETIC AMD RYZEN 9 9999X TEST ONLY,cpu_mt,,,,,,,,AMD,,

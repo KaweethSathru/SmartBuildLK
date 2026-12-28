@@ -1,0 +1,131 @@
+{
+  "snapshot_id": "2026-12-16_1",
+  "valid": true,
+  "blocking_error_count": 0,
+  "warning_count": 19,
+  "shop_dates": {
+    "shop_a": "2026-12-16",
+    "shop_b": "2026-12-16"
+  },
+  "shop_row_counts": {
+    "shop_a": 278,
+    "shop_b": 279
+  },
+  "blocking_errors": [],
+  "warnings": [
+    {
+      "shop": "shop_a",
+      "check": "price_jump",
+      "row": null,
+      "message": "ASUS DUAL GEFORCE RTX 4060 8GB GDDR6 GRHAPIC CARD changed by 31.2% (LKR 160,000 -> LKR 210,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_a",
+      "check": "price_jump",
+      "row": null,
+      "message": "ASUS DUAL GEFORCE RTX 4060TI 8GB GDDR6 GRHAPIC CARD changed by 32.4% (LKR 185,000 -> LKR 245,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_a",
+      "check": "price_jump",
+      "row": null,
+      "message": "ASUS DUAL GEFORCE RTX 5060 TI 8GB GDDR7 OC changed by 34.4% (LKR 215,000 -> LKR 289,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_a",
+      "check": "price_jump",
+      "row": null,
+      "message": "MSI GEFORCE RTX 5070 12G VENTUS 2X OC changed by 38.8% (LKR 345,000 -> LKR 479,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_a",
+      "check": "price_jump",
+      "row": null,
+      "message": "ZOTAC GAMING GEFORCE RTX 5060 TI 8GB AMP changed by 30.2% (LKR 215,000 -> LKR 280,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_a",
+      "check": "price_jump",
+      "row": null,
+      "message": "ZOTAC GAMING GeForce RTX 5070 Ti AMP Extreme INFINITY ULTRA changed by 31.2% (LKR 520,000 -> LKR 682,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_a",
+      "check": "category_count_change",
+      "row": null,
+      "message": "shop_a category 'Memory' row count changed 32 -> 24 (25.0% > 20%)."
+    },
+    {
+      "shop": "shop_b",
+      "check": "price_jump",
+      "row": null,
+      "message": "ASUS DUAL GEFORCE RTX 4060 8GB GDDR6 GRHAPIC CARD changed by 35.3% (LKR 163,000 -> LKR 220,500, threshold 30%)."
+    },
+    {
+      "shop": "shop_b",
+      "check": "price_jump",
+      "row": null,
+      "message": "MSI GEFORCE RTX 5070 12G VENTUS 2X OC changed by 40.5% (LKR 341,000 -> LKR 479,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_b",
+      "check": "price_jump",
+      "row": null,
+      "message": "MSI RTX 5060 TI VENTUS 2X OC PLUS 8GB changed by 35.6% (LKR 220,500 -> LKR 299,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_b",
+      "check": "price_jump",
+      "row": null,
+      "message": "ZOTAC GAMING GEFORCE RTX 5060 TI 8GB AMP changed by 33.3% (LKR 220,500 -> LKR 294,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_b",
+      "check": "price_jump",
+      "row": null,
+      "message": "ZOTAC GAMING GeForce RTX 5070 Ti AMP Extreme INFINITY ULTRA changed by 33.2% (LKR 537,500 -> LKR 716,000, threshold 30%)."
+    },
+    {
+      "shop": "shop_b",
+      "check": "price_jump",
+      "row": null,
+      "message": "Lexar 16GB 5600MHZ DDR5 UDIMM MEMORY changed by 31.7% (LKR 71,000 -> LKR 93,500, threshold 30%)."
+    },
+    {
+      "shop": "shop_b",
+      "check": "category_count_change",
+      "row": null,
+      "message": "shop_b category 'Memory' row count changed 32 -> 24 (25.0% > 20%)."
+    },
+    {
+      "shop": "both",
+      "check": "cross_shop_price_diff",
+      "row": null,
+      "message": "ANTEC A35 FRGB AIR CPU COOLER: cross-shop difference 9.1% (LKR 5,500 vs LKR 6,000, threshold 8%)."
+    },
+    {
+      "shop": "both",
+      "check": "cross_shop_price_diff",
+      "row": null,
+      "message": "ASROCK A620AM-HVS DDR5: cross-shop difference 10.3% (LKR 37,500 vs LKR 34,000, threshold 8%)."
+    },
+    {
+      "shop": "both",
+      "check": "cross_shop_price_diff",
+      "row": null,
+      "message": "Corsair CX750 - 750W 80 Plus Bronze Certified Power Supply: cross-shop difference 9.8% (LKR 25,500 vs LKR 28,000, threshold 8%)."
+    },
+    {
+      "shop": "both",
+      "check": "cross_shop_price_diff",
+      "row": null,
+      "message": "Gamdias Aura GC103M ARGB Micro-Tower Case: cross-shop difference 12.5% (LKR 13,500 vs LKR 12,000, threshold 8%)."
+    },
+    {
+      "shop": "both",
+      "check": "cross_shop_price_diff",
+      "row": null,
+      "message": "GAMDIAS BOREAS E1-210 LITE CPU AIR COOLER: cross-shop difference 11.1% (LKR 5,000 vs LKR 4,500, threshold 8%)."
+    }
+  ]
+}

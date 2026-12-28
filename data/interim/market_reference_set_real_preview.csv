@@ -38,16 +38,21 @@ cpu_gaming,cpu,Ryzen 7 7800X3D,Ryzen 7 7800X3D,8560.0,measured,8,16,120,,,shop_a
 cpu_gaming,cpu,Ryzen 9 9900X3D,Ryzen 9 9900X3D,8690.0,measured,12,24,120,,,shop_a:cpu:0021;shop_b:cpu:0019,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_gaming,cpu,Ryzen 9 9950X3D,Ryzen 9 9950X3D,9570.0,measured,16,32,170,,,shop_a:cpu:0023;shop_b:cpu:0021,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_gaming,cpu,Ryzen 7 9800X3D,Ryzen 7 9800X3D,9700.0,measured,8,16,120,,,shop_a:cpu:0019;shop_b:cpu:0017,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,est:amd ryzen 5 3400g (up to 4.2ghz cores 4 - threads 8) 4m cache,est:amd ryzen 5 3400g (up to 4.2ghz cores 4 - threads 8) 4m cache,73.5,estimated,4,8,65,,,shop_a:cpu:0001;shop_b:cpu:0001,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,Intel Core i3-10100F CPU @ 3.60GHz,Intel Core i3-10100F CPU @ 3.60GHz,91.4,measured,4,8,65,,,shop_a:cpu:0024;shop_b:cpu:0022,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,Intel Core i3-12100,Intel Core i3-12100,97.85,measured,4,8,89,,,shop_a:cpu:0025;shop_b:cpu:0023,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,Intel Core i3-12100F,Intel Core i3-12100F,118.16,measured,4,8,89,,,shop_b:cpu:0024,shop_b,shop_b:2026-11-14,false
+cpu_mt,cpu,"est:intel core i3 14100 (12m cache, up to 4.70 ghz)","est:intel core i3 14100 (12m cache, up to 4.70 ghz)",120.8,estimated,4,8,110,,,shop_a:cpu:0026;shop_b:cpu:0025,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,Intel Core i5-10400F CPU @ 2.90GHz,Intel Core i5-10400F CPU @ 2.90GHz,129.43,measured,6,12,65,,,shop_a:cpu:0027;shop_b:cpu:0026,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,AMD Ryzen 5 5600G,AMD Ryzen 5 5600G,136.97,measured,6,12,65,,,shop_a:cpu:0004;shop_b:cpu:0004,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,AMD Ryzen 5 3600 6-Core Processor,AMD Ryzen 5 3600 6-Core Processor,151.67,measured,6,12,65,,,shop_a:cpu:0002;shop_b:cpu:0002,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,Intel Core i5-12400F,Intel Core i5-12400F,156.93,measured,6,12,117,,,shop_a:cpu:0028;shop_b:cpu:0027,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,AMD Ryzen 5 5600 6-Core Processor,AMD Ryzen 5 5600 6-Core Processor,157.26,measured,6,12,65,,,shop_a:cpu:0003;shop_b:cpu:0003,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,est:amd ryzen 5 5600gt (up to 4.6ghz 6-cores 12-threads) 16m cache,est:amd ryzen 5 5600gt (up to 4.6ghz 6-cores 12-threads) 16m cache,165.2,estimated,6,12,65,,,shop_a:cpu:0005,shop_a,shop_a:2026-11-14,false
 cpu_mt,cpu,AMD Ryzen 5 5600X 6-Core Processor,AMD Ryzen 5 5600X 6-Core Processor,165.56,measured,6,12,65,,,shop_a:cpu:0006;shop_b:cpu:0005,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
+cpu_mt,cpu,est:amd ryzen 5 8400f (up to 4.7ghz 6-cores 12-threads) 16m cache,est:amd ryzen 5 8400f (up to 4.7ghz 6-cores 12-threads) 16m cache,172.4,estimated,6,12,65,,,shop_a:cpu:0010;shop_b:cpu:0009,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,AMD Ryzen 5 7500X3D 6-Core Processor,AMD Ryzen 5 7500X3D 6-Core Processor,182.42,measured,6,12,65,,,shop_a:cpu:0008,shop_a,shop_a:2026-11-14,false
+cpu_mt,cpu,est:amd ryzen 5 8500g up to 5ghz 6-cores 12-threads) 22m cache,est:amd ryzen 5 8500g up to 5ghz 6-cores 12-threads) 22m cache,194.3,estimated,6,12,65,,,shop_a:cpu:0011;shop_a:cpu:0013;shop_b:cpu:0010;shop_b:cpu:0012,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,AMD Ryzen 5 7500F 6-Core Processor,AMD Ryzen 5 7500F 6-Core Processor,194.75,measured,6,12,65,,,shop_a:cpu:0007;shop_b:cpu:0006,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,AMD Ryzen 7 5700G,AMD Ryzen 7 5700G,203.56,measured,8,16,65,,,shop_a:cpu:0014;shop_b:cpu:0013,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false
 cpu_mt,cpu,Intel Core i5-14400F,Intel Core i5-14400F,203.89,measured,10,16,148,,,shop_a:cpu:0029;shop_b:cpu:0028;shop_b:cpu:0029,shop_a;shop_b,shop_a:2026-11-14;shop_b:2026-11-14,false

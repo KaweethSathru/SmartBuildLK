@@ -1,0 +1,105 @@
+{
+  "metric": "cpu_mt",
+  "snapshot_id": "2026-12-16_1",
+  "features": [
+    "release_year",
+    "cores",
+    "threads",
+    "boost_clock_ghz",
+    "l3_cache_mb",
+    "has_3d_vcache",
+    "tdp_w",
+    "brand"
+  ],
+  "num_features": [
+    "release_year",
+    "cores",
+    "threads",
+    "boost_clock_ghz",
+    "l3_cache_mb",
+    "has_3d_vcache",
+    "tdp_w"
+  ],
+  "cat_features": [
+    "brand"
+  ],
+  "n_train_all": 171,
+  "splits": {
+    "random_80_20": {
+      "n_train": 136,
+      "n_test": 35
+    },
+    "newest_gen_ge_2024": {
+      "n_train": 135,
+      "n_test": 36
+    }
+  },
+  "median_baseline": {
+    "random_mae": 130.09,
+    "newgen_mae": 183.6,
+    "newgen_train_median": 166.53
+  },
+  "candidates": {
+    "linear": {
+      "random": {
+        "r2": 0.8815,
+        "mae": 40.34,
+        "mape": 26.83
+      },
+      "newgen": {
+        "r2": 0.7155,
+        "mae": 55.88,
+        "mape": 14.44
+      }
+    },
+    "ensemble_mean": {
+      "random": {
+        "r2": 0.9135,
+        "mae": 34.79,
+        "mape": 23.92
+      },
+      "newgen": {
+        "r2": 0.6973,
+        "mae": 59.81,
+        "mape": 15.51
+      }
+    },
+    "random_forest": {
+      "random": {
+        "r2": 0.9169,
+        "mae": 32.9,
+        "mape": 24.2
+      },
+      "newgen": {
+        "r2": 0.6502,
+        "mae": 65.71,
+        "mape": 17.42
+      }
+    }
+  },
+  "chosen_model": "linear",
+  "gate": {
+    "passed": true,
+    "min_newgen_r2": 0.6,
+    "max_newgen_mape": 25.0,
+    "reasons": []
+  },
+  "interval": {
+    "target_coverage": 0.8,
+    "calibration_n": 36,
+    "conformal_rank": 30,
+    "conformal_q": 94.79,
+    "in_cal_coverage": 0.8333,
+    "bootstrap_n": 1000,
+    "bootstrap_coverage_mean": 0.8343,
+    "bootstrap_ci_low": 0.6944,
+    "bootstrap_ci_high": 0.9444
+  },
+  "model_path": "ml3_cpu_mt_2026-12-16_1.joblib",
+  "application": {
+    "estimated_rows": 11,
+    "unique_estimated_keys": 5,
+    "missing_feature_rows": 0,
+    "measured_tier_changes": 0
+  }
+}

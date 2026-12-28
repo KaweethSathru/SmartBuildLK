@@ -1,0 +1,95 @@
+{
+  "metric": "gpu_compute",
+  "snapshot_id": "2026-12-16_1",
+  "features": [
+    "release_year",
+    "memory_gb",
+    "tdp_w",
+    "brand",
+    "segment"
+  ],
+  "num_features": [
+    "release_year",
+    "memory_gb",
+    "tdp_w"
+  ],
+  "cat_features": [
+    "brand",
+    "segment"
+  ],
+  "n_train_all": 95,
+  "splits": {
+    "random_80_20": {
+      "n_train": 76,
+      "n_test": 19
+    },
+    "newest_gen_ge_2024": {
+      "n_train": 73,
+      "n_test": 22
+    }
+  },
+  "median_baseline": {
+    "random_mae": 3033.96,
+    "newgen_mae": 3801.98,
+    "newgen_train_median": 2151.23
+  },
+  "candidates": {
+    "linear": {
+      "random": {
+        "r2": 0.7872,
+        "mae": 1408.09,
+        "mape": 78.72
+      },
+      "newgen": {
+        "r2": 0.7202,
+        "mae": 1540.6,
+        "mape": 32.12
+      }
+    },
+    "ensemble_mean": {
+      "random": {
+        "r2": 0.7394,
+        "mae": 1371.27,
+        "mape": 61.25
+      },
+      "newgen": {
+        "r2": 0.6534,
+        "mae": 1646.93,
+        "mape": 40.4
+      }
+    },
+    "random_forest": {
+      "random": {
+        "r2": 0.6629,
+        "mae": 1496.78,
+        "mape": 51.75
+      },
+      "newgen": {
+        "r2": 0.5166,
+        "mae": 1844.15,
+        "mape": 51.29
+      }
+    }
+  },
+  "chosen_model": "linear",
+  "gate": {
+    "passed": false,
+    "min_newgen_r2": 0.6,
+    "max_newgen_mape": 25.0,
+    "reasons": [
+      "newest-gen MAPE 32.12% > ML3_MAX_NEWGEN_MAPE (25.0%)"
+    ]
+  },
+  "interval": {
+    "target_coverage": 0.8,
+    "calibration_n": 22,
+    "conformal_rank": 19,
+    "conformal_q": 2152.04,
+    "in_cal_coverage": 0.8636,
+    "bootstrap_n": 1000,
+    "bootstrap_coverage_mean": 0.86,
+    "bootstrap_ci_low": 0.6818,
+    "bootstrap_ci_high": 1.0
+  },
+  "model_path": "ml3_gpu_compute_2026-12-16_1.joblib"
+}

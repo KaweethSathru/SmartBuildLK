@@ -1,0 +1,608 @@
+{
+  "snapshot_id": "2026-12-16_1",
+  "compared_against": "2026-11-14_1",
+  "generated_at": "2026-12-23T16:27:45Z",
+  "sku_changes": {
+    "shop_a": {
+      "old_total": 287,
+      "new_total": 278,
+      "added": 0,
+      "removed": 9,
+      "price_changed": 71,
+      "median_pct_change": 7.22,
+      "max_abs_pct_change": 38.84,
+      "by_slot": {
+        "cpu": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 6,
+          "median_pct_change": 5.1,
+          "max_abs_pct_change": 9.2
+        },
+        "cooler": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 0,
+          "median_pct_change": 0.0,
+          "max_abs_pct_change": 0.0
+        },
+        "motherboard": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 18,
+          "median_pct_change": 2.88,
+          "max_abs_pct_change": 9.09
+        },
+        "ram": {
+          "added": 0,
+          "removed": 8,
+          "price_changed": 17,
+          "median_pct_change": 10.98,
+          "max_abs_pct_change": 28.99
+        },
+        "ssd": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 0,
+          "median_pct_change": 0.0,
+          "max_abs_pct_change": 0.0
+        },
+        "hdd": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 0,
+          "median_pct_change": 0.0,
+          "max_abs_pct_change": 0.0
+        },
+        "gpu": {
+          "added": 0,
+          "removed": 1,
+          "price_changed": 21,
+          "median_pct_change": 22.32,
+          "max_abs_pct_change": 38.84
+        },
+        "psu": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 6,
+          "median_pct_change": 6.02,
+          "max_abs_pct_change": 9.59
+        },
+        "case": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 3,
+          "median_pct_change": 4.65,
+          "max_abs_pct_change": 8.0
+        }
+      }
+    },
+    "shop_b": {
+      "old_total": 289,
+      "new_total": 279,
+      "added": 1,
+      "removed": 11,
+      "price_changed": 68,
+      "median_pct_change": 6.8,
+      "max_abs_pct_change": 40.47,
+      "by_slot": {
+        "cpu": {
+          "added": 1,
+          "removed": 0,
+          "price_changed": 6,
+          "median_pct_change": 1.59,
+          "max_abs_pct_change": 9.41
+        },
+        "cooler": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 0,
+          "median_pct_change": 0.0,
+          "max_abs_pct_change": 0.0
+        },
+        "motherboard": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 9,
+          "median_pct_change": 0.71,
+          "max_abs_pct_change": 12.07
+        },
+        "ram": {
+          "added": 0,
+          "removed": 8,
+          "price_changed": 23,
+          "median_pct_change": 6.94,
+          "max_abs_pct_change": 31.69
+        },
+        "ssd": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 0,
+          "median_pct_change": 0.0,
+          "max_abs_pct_change": 0.0
+        },
+        "hdd": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 0,
+          "median_pct_change": 0.0,
+          "max_abs_pct_change": 0.0
+        },
+        "gpu": {
+          "added": 0,
+          "removed": 3,
+          "price_changed": 21,
+          "median_pct_change": 17.18,
+          "max_abs_pct_change": 40.47
+        },
+        "psu": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 7,
+          "median_pct_change": 8.16,
+          "max_abs_pct_change": 9.86
+        },
+        "case": {
+          "added": 0,
+          "removed": 0,
+          "price_changed": 2,
+          "median_pct_change": 0.47,
+          "max_abs_pct_change": 2.27
+        }
+      }
+    }
+  },
+  "eligibility_changes": {
+    "cpu": {
+      "old_eligible": 73,
+      "new_eligible": 74,
+      "delta": 1
+    },
+    "cooler": {
+      "old_eligible": 41,
+      "new_eligible": 41,
+      "delta": 0
+    },
+    "motherboard": {
+      "old_eligible": 115,
+      "new_eligible": 115,
+      "delta": 0
+    },
+    "ram": {
+      "old_eligible": 64,
+      "new_eligible": 48,
+      "delta": -16
+    },
+    "ssd": {
+      "old_eligible": 37,
+      "new_eligible": 37,
+      "delta": 0
+    },
+    "hdd": {
+      "old_eligible": 25,
+      "new_eligible": 25,
+      "delta": 0
+    },
+    "gpu": {
+      "old_eligible": 61,
+      "new_eligible": 57,
+      "delta": -4
+    },
+    "psu": {
+      "old_eligible": 82,
+      "new_eligible": 82,
+      "delta": 0
+    },
+    "case": {
+      "old_eligible": 71,
+      "new_eligible": 71,
+      "delta": 0
+    }
+  },
+  "tier_shifts": {
+    "cpu_gaming": {
+      "shared_products": 39,
+      "tier_changed_count": 1,
+      "median_abs_pct_change": 0.74,
+      "max_abs_pct_change": 1.96
+    },
+    "cpu_mt": {
+      "shared_products": 42,
+      "tier_changed_count": 0,
+      "median_abs_pct_change": 0.67,
+      "max_abs_pct_change": 1.57
+    },
+    "gpu_gaming": {
+      "shared_products": 30,
+      "tier_changed_count": 0,
+      "median_abs_pct_change": 0.0,
+      "max_abs_pct_change": 0.0
+    },
+    "gpu_compute": {
+      "shared_products": 30,
+      "tier_changed_count": 0,
+      "median_abs_pct_change": 0.0,
+      "max_abs_pct_change": 0.0
+    }
+  },
+  "model_a_diff": {
+    "cpu": {
+      "old_gate_passed": true,
+      "old_mape": 12.68,
+      "new_gate_passed": true,
+      "new_mape": 12.53
+    },
+    "cooler": {
+      "old_gate_passed": false,
+      "old_mape": 26.07,
+      "new_gate_passed": false,
+      "new_mape": 26.07
+    },
+    "motherboard": {
+      "old_gate_passed": false,
+      "old_mape": 17.19,
+      "new_gate_passed": false,
+      "new_mape": 17.63
+    },
+    "ram": {
+      "old_gate_passed": true,
+      "old_mape": 14.01,
+      "new_gate_passed": false,
+      "new_mape": 15.6
+    },
+    "ssd": {
+      "old_gate_passed": false,
+      "old_mape": 23.69,
+      "new_gate_passed": false,
+      "new_mape": 23.69
+    },
+    "hdd": {
+      "old_gate_passed": false,
+      "old_mape": null,
+      "new_gate_passed": false,
+      "new_mape": null
+    },
+    "gpu": {
+      "old_gate_passed": true,
+      "old_mape": 10.71,
+      "new_gate_passed": true,
+      "new_mape": 9.37
+    },
+    "psu": {
+      "old_gate_passed": false,
+      "old_mape": 17.82,
+      "new_gate_passed": false,
+      "new_mape": 17.24
+    },
+    "case": {
+      "old_gate_passed": false,
+      "old_mape": 30.97,
+      "new_gate_passed": false,
+      "new_mape": 30.36
+    }
+  },
+  "benchmark_build_diffs": [
+    {
+      "scenario_id": "gaming_1080p_1.5x",
+      "use": "gaming",
+      "resolution": "1080p",
+      "budget_lkr": 280000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 279000,
+      "new_total_lkr": 278500,
+      "total_delta_lkr": -500,
+      "old_suitability": 0.42907,
+      "new_suitability": 0.42685,
+      "suitability_delta": -0.00222,
+      "changed_parts": [
+        {
+          "slot": "cooler",
+          "old_part": "Thermaltake UX400 ARGB High Air Flow Cooler",
+          "new_part": "GAMDIAS BOREAS E1-210 LITE CPU AIR COOLER"
+        }
+      ],
+      "changed_count": 1
+    },
+    {
+      "scenario_id": "gaming_1080p_3.0x",
+      "use": "gaming",
+      "resolution": "1080p",
+      "budget_lkr": 575000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 569000,
+      "new_total_lkr": 569000,
+      "total_delta_lkr": 0,
+      "old_suitability": 0.79348,
+      "new_suitability": 0.75065,
+      "suitability_delta": -0.04283,
+      "changed_parts": [
+        {
+          "slot": "gpu",
+          "old_part": "ASUS DUAL GEFORCE RTX 4060TI 8GB GDDR6 GRHAPIC CARD",
+          "new_part": "ZOTAC GAMING GEFORCE RTX 5060 TI 8GB TWIN EDGE"
+        },
+        {
+          "slot": "psu",
+          "old_part": "Gamdias Aura GP650 - 650 WATT Efficient Power Supply",
+          "new_part": "Gamdias Kratos M1-600B RGB 600 WATT 80 Plus Bronze Power Supply"
+        },
+        {
+          "slot": "ram",
+          "old_part": "KINGSTON 32GB DDR5 5600MHZ - DESKTOP RAM",
+          "new_part": "Corsair Vengeance LPX 8GB (8x1) DDR5 5200MHz Memory"
+        }
+      ],
+      "changed_count": 3
+    },
+    {
+      "scenario_id": "gaming_1440p_1.5x",
+      "use": "gaming",
+      "resolution": "1440p",
+      "budget_lkr": 430000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 430000,
+      "new_total_lkr": 425500,
+      "total_delta_lkr": -4500,
+      "old_suitability": 0.67234,
+      "new_suitability": 0.63565,
+      "suitability_delta": -0.03669,
+      "changed_parts": [
+        {
+          "slot": "gpu",
+          "old_part": "ASUS DUAL GEFORCE RTX 4060TI 8GB GDDR6 GRHAPIC CARD",
+          "new_part": "ASUS Dual GeForce RTX 5060 8GB GDDR7 OC Graphics Card"
+        },
+        {
+          "slot": "psu",
+          "old_part": "Gamdias Aura GP650 - 650 WATT Efficient Power Supply",
+          "new_part": "Gamdias Aura GP550 - 550 WATT Power Supply"
+        },
+        {
+          "slot": "ssd",
+          "old_part": "ADDLINK S70 LITE SSD NVME PCIE GEN3X4 M.2 1TB",
+          "new_part": "PNY CS900 SATA III SSD 2.5 INCH 1TB"
+        }
+      ],
+      "changed_count": 3
+    },
+    {
+      "scenario_id": "gaming_1440p_3.0x",
+      "use": "gaming",
+      "resolution": "1440p",
+      "budget_lkr": 850000,
+      "old_shop": "shop_a",
+      "new_shop": "shop_b",
+      "old_total_lkr": 795500,
+      "new_total_lkr": 826000,
+      "total_delta_lkr": 30500,
+      "old_suitability": 0.85556,
+      "new_suitability": 0.82565,
+      "suitability_delta": -0.02991,
+      "changed_parts": [
+        {
+          "slot": "cpu",
+          "old_part": "AMD RYZEN 7 9800X3D (UP TO 5.2 GHZ 8-CORES 16-TREADS ) 96M CACHE",
+          "new_part": "AMD RYZEN 5 7600X3D (UP TO 4.7GHZ 6-CORES 12-THREADS) 96M CACHE"
+        },
+        {
+          "slot": "psu",
+          "old_part": "Gamdias Aura GP650 - 650 WATT Efficient Power Supply",
+          "new_part": "Gamdias Kratos M1-600B RGB 600 WATT 80 Plus Bronze Power Supply"
+        }
+      ],
+      "changed_count": 2
+    },
+    {
+      "scenario_id": "video_editing_1.5x",
+      "use": "video_editing",
+      "resolution": null,
+      "budget_lkr": 280000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 279500,
+      "new_total_lkr": 279500,
+      "total_delta_lkr": 0,
+      "old_suitability": 0.363325,
+      "new_suitability": 0.346715,
+      "suitability_delta": -0.01661,
+      "changed_parts": [
+        {
+          "slot": "cooler",
+          "old_part": "RAIDMAX AM1204 DIGITAL CPU AIR COOLER",
+          "new_part": "Thermaltake UX400 ARGB High Air Flow Cooler"
+        },
+        {
+          "slot": "ssd",
+          "old_part": "ADDLINK S20 SATA SSD 3D NAND 2.5 INCH 512GB",
+          "new_part": "ADDLINK S70 LITE SSD NVME PCIE GEN3X4 M.2 256GB"
+        }
+      ],
+      "changed_count": 2
+    },
+    {
+      "scenario_id": "video_editing_3.0x",
+      "use": "video_editing",
+      "resolution": null,
+      "budget_lkr": 575000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 573000,
+      "new_total_lkr": 572000,
+      "total_delta_lkr": -1000,
+      "old_suitability": 0.793645,
+      "new_suitability": 0.762485,
+      "suitability_delta": -0.03116,
+      "changed_parts": [
+        {
+          "slot": "cooler",
+          "old_part": "Thermaltake UX400 ARGB High Air Flow Cooler",
+          "new_part": "GAMDIAS BOREAS P1 720 BLACK"
+        },
+        {
+          "slot": "cpu",
+          "old_part": "INTEL CORE I5 14600K (24M CACHE, UP TO 5.30 GHZ)",
+          "new_part": "INTEL CORE ULTRA 7 270K PLUS (36M CACHE, UP TO 5.50 GHZ)"
+        },
+        {
+          "slot": "gpu",
+          "old_part": "ASUS DUAL GEFORCE RTX 4060TI 8GB GDDR6 GRHAPIC CARD",
+          "new_part": "Gigabyte GTX 1660 TI 6GB Windforce DUAL FAN"
+        },
+        {
+          "slot": "motherboard",
+          "old_part": "MSI PRO B760M-E DDR5",
+          "new_part": "ASUS B860M AYW GAMING WIFI"
+        },
+        {
+          "slot": "psu",
+          "old_part": "Gamdias Aura GP650 - 650 WATT Efficient Power Supply",
+          "new_part": "Gamdias Aura GP550 - 550 WATT Power Supply"
+        }
+      ],
+      "changed_count": 5
+    },
+    {
+      "scenario_id": "programming_1.5x",
+      "use": "programming",
+      "resolution": null,
+      "budget_lkr": 200000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_a",
+      "old_total_lkr": 199000,
+      "new_total_lkr": 196500,
+      "total_delta_lkr": -2500,
+      "old_suitability": 0.638167,
+      "new_suitability": 0.548611,
+      "suitability_delta": -0.089556,
+      "changed_parts": [
+        {
+          "slot": "cooler",
+          "old_part": "RAIDMAX AM1204 DIGITAL CPU AIR COOLER",
+          "new_part": "GAMDIAS BOREAS M1-620 ARGB CPU AIR COOLER"
+        },
+        {
+          "slot": "ram",
+          "old_part": "Lexar 16GB (1X16GB) UDIMM DDR4 3200MHz Desktop Memory",
+          "new_part": "Adata 8GB (1x8GB) DDR4 3200MHz DIMM Desktop Memory"
+        }
+      ],
+      "changed_count": 2
+    },
+    {
+      "scenario_id": "programming_3.0x",
+      "use": "programming",
+      "resolution": null,
+      "budget_lkr": 390000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 385500,
+      "new_total_lkr": 382500,
+      "total_delta_lkr": -3000,
+      "old_suitability": 0.990056,
+      "new_suitability": 0.951389,
+      "suitability_delta": -0.038667,
+      "changed_parts": [
+        {
+          "slot": "cooler",
+          "old_part": "GAMDIAS BOREAS M1-620 ARGB CPU AIR COOLER",
+          "new_part": "GAMDIAS BOREAS P1 720 BLACK"
+        },
+        {
+          "slot": "cpu",
+          "old_part": "INTEL CORE I7 14700K (33M CACHE, UP TO 5.60 GHZ)",
+          "new_part": "INTEL CORE I5 14600K (24M CACHE, UP TO 5.30 GHZ)"
+        }
+      ],
+      "changed_count": 2
+    },
+    {
+      "scenario_id": "office_1.5x",
+      "use": "office",
+      "resolution": null,
+      "budget_lkr": 200000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_a",
+      "old_total_lkr": 199000,
+      "new_total_lkr": 196500,
+      "total_delta_lkr": -2500,
+      "old_suitability": 1.0,
+      "new_suitability": 0.85,
+      "suitability_delta": -0.15,
+      "changed_parts": [
+        {
+          "slot": "cooler",
+          "old_part": "RAIDMAX AM1204 DIGITAL CPU AIR COOLER",
+          "new_part": "GAMDIAS BOREAS M1-620 ARGB CPU AIR COOLER"
+        },
+        {
+          "slot": "ram",
+          "old_part": "Lexar 16GB (1X16GB) UDIMM DDR4 3200MHz Desktop Memory",
+          "new_part": "Adata 8GB (1x8GB) DDR4 3200MHz DIMM Desktop Memory"
+        }
+      ],
+      "changed_count": 2
+    },
+    {
+      "scenario_id": "office_3.0x",
+      "use": "office",
+      "resolution": null,
+      "budget_lkr": 390000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 249500,
+      "new_total_lkr": 253500,
+      "total_delta_lkr": 4000,
+      "old_suitability": 1.0,
+      "new_suitability": 1.0,
+      "suitability_delta": 0.0,
+      "changed_parts": [],
+      "changed_count": 0
+    },
+    {
+      "scenario_id": "general_1.5x",
+      "use": "general",
+      "resolution": null,
+      "budget_lkr": 200000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 199000,
+      "new_total_lkr": 199000,
+      "total_delta_lkr": 0,
+      "old_suitability": 0.889677,
+      "new_suitability": 0.75951,
+      "suitability_delta": -0.130167,
+      "changed_parts": [
+        {
+          "slot": "cooler",
+          "old_part": "RAIDMAX AM1204 DIGITAL CPU AIR COOLER",
+          "new_part": "Thermaltake UX400 ARGB High Air Flow Cooler"
+        },
+        {
+          "slot": "ssd",
+          "old_part": "ADDLINK S70 LITE SSD NVME PCIE GEN3X4 M.2 512GB",
+          "new_part": "ADDLINK S70 LITE SSD NVME PCIE GEN3X4 M.2 256GB"
+        }
+      ],
+      "changed_count": 2
+    },
+    {
+      "scenario_id": "general_3.0x",
+      "use": "general",
+      "resolution": null,
+      "budget_lkr": 390000,
+      "old_shop": "shop_b",
+      "new_shop": "shop_b",
+      "old_total_lkr": 249500,
+      "new_total_lkr": 253500,
+      "total_delta_lkr": 4000,
+      "old_suitability": 1.0,
+      "new_suitability": 1.0,
+      "suitability_delta": 0.0,
+      "changed_parts": [],
+      "changed_count": 0
+    }
+  ]
+}

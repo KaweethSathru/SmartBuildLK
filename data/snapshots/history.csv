@@ -1,0 +1,3 @@
+timestamp,action,snapshot_id,previous,note
+2026-12-23T14:53:19Z,migrate_initial,2026-11-14_1,,Initial v3.6 snapshot migration
+2026-12-23T16:31:50Z,publish,2026-12-16_1,2026-11-14_1,

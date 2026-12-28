@@ -1,0 +1,17 @@
+[
+  {
+    "slot": "cpu",
+    "product_name": "AMD Ryzen 7 9700X (up to 5.5Ghz 8-cores 16-threads) 32M CACHE",
+    "brand": "AMD",
+    "shops": "shop_b",
+    "row_id": "shop_b:0017",
+    "missing_fields": [
+      "processor_power_w",
+      "integrated_graphics"
+    ],
+    "required_meta": [
+      "source_url",
+      "date_verified"
+    ]
+  }
+]
