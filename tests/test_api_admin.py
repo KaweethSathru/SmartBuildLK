@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from api.main import create_app
 from src import config, refresh_jobs, refresh_pipeline
-from tests.test_refresh_pipeline import build_synthetic_xlsx_from_active
+from tests.test_refresh_pipeline import build_synthetic_xlsx_from_active, migrate_with_stub_gate
 
 
 def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, token: str = "test-secret-token") -> Path:
@@ -27,7 +27,7 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, token: str = "
 
 def test_admin_auth_503_disabled_and_401_invalid_token(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _isolate_env(monkeypatch, tmp_path, token="")
-    refresh_pipeline.migrate_initial_snapshot()
+    migrate_with_stub_gate(monkeypatch)
 
     with TestClient(create_app()) as client:
         # Unset SMARTBUILDLK_ADMIN_TOKEN -> 503 Admin disabled
@@ -49,7 +49,7 @@ def test_admin_auth_503_disabled_and_401_invalid_token(monkeypatch: pytest.Monke
 
 def test_admin_upload_size_limit_and_409_concurrent_lock(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _isolate_env(monkeypatch, tmp_path, token="tok123")
-    refresh_pipeline.migrate_initial_snapshot()
+    migrate_with_stub_gate(monkeypatch)
     headers = {"X-Admin-Token": "tok123"}
 
     with TestClient(create_app()) as client:
@@ -66,8 +66,18 @@ def test_admin_upload_size_limit_and_409_concurrent_lock(monkeypatch: pytest.Mon
         assert r_big.status_code == 400
         assert "limit" in r_big.json()["detail"].lower()
 
-        # Restore size limit and hold a live job lock -> 409 on upload, rebuild, publish, rollback
         monkeypatch.setattr(config, "ADMIN_MAX_UPLOAD_MB", 10)
+
+        # Rebuilding the live snapshot in place is refused (409) and leaves its files and gate report alone
+        live_dir = refresh_jobs.snapshot_dir(config.DEFAULT_SNAPSHOT_ID)
+        before = {p: p.read_bytes() for p in live_dir.rglob("*") if p.is_file()}
+        r_live = client.post(f"/api/admin/snapshots/{config.DEFAULT_SNAPSHOT_ID}/rebuild", headers=headers)
+        assert r_live.status_code == 409 and "live" in r_live.json()["detail"]
+        assert {p: p.read_bytes() for p in live_dir.rglob("*") if p.is_file()} == before
+        assert refresh_jobs.active_job_lock() is None
+
+        # Hold a job lock -> 409 on upload, rebuild, publish, rollback
+        refresh_jobs.snapshot_dir("2026-12-20_1").mkdir(parents=True)
         refresh_jobs.acquire_job_lock(config.DEFAULT_SNAPSHOT_ID, ("validate",), "job_lock_test", pid=os.getpid())
         try:
             r_lock_up = client.post(
@@ -79,7 +89,8 @@ def test_admin_upload_size_limit_and_409_concurrent_lock(monkeypatch: pytest.Mon
                 },
             )
             assert r_lock_up.status_code == 409
-            assert client.post(f"/api/admin/snapshots/{config.DEFAULT_SNAPSHOT_ID}/rebuild", headers=headers).status_code == 409
+            r_lock_reb = client.post("/api/admin/snapshots/2026-12-20_1/rebuild", headers=headers)
+            assert r_lock_reb.status_code == 409 and "live" not in r_lock_reb.json()["detail"]
             assert client.post(f"/api/admin/snapshots/{config.DEFAULT_SNAPSHOT_ID}/publish", headers=headers).status_code == 409
             assert client.post("/api/admin/rollback", headers=headers).status_code == 409
         finally:
@@ -92,7 +103,7 @@ def test_admin_full_api_flow_publish_reload_and_rollback(monkeypatch: pytest.Mon
     me_dir = tmp_path / "manual_entry"
     shutil.copytree(config.MANUAL_ENTRY_DIR, me_dir)
     monkeypatch.setattr(config, "MANUAL_ENTRY_DIR", me_dir)
-    refresh_pipeline.migrate_initial_snapshot()
+    migrate_with_stub_gate(monkeypatch)
 
     syn_a, syn_b = build_synthetic_xlsx_from_active(
         tmp_path / "inputs",

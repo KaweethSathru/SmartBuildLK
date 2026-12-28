@@ -103,6 +103,81 @@ def _isolate_snapshots(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return snaps
 
 
+def migrate_with_stub_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Migrate the initial snapshot with a stand-in gate, for tests that are not about the gate itself."""
+    def _stub_gate(snapshot_id: str, sdir: Path) -> dict[str, Any]:
+        report = {"snapshot_id": snapshot_id, "passed": True, "violations_count": 0,
+                  "checked_files": refresh_jobs.gate_checksums(sdir)}
+        refresh_jobs._atomic_write_json(sdir / "reports" / "harness_report.json", report)
+        return report
+
+    with monkeypatch.context() as m:
+        m.setattr(refresh_pipeline, "_stage_harness", _stub_gate)
+        refresh_pipeline.migrate_initial_snapshot()
+
+
+def test_migration_runs_the_real_publish_gate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Migration records a genuine 24-request gate result, not an assumed pass."""
+    _isolate_snapshots(monkeypatch, tmp_path)
+    refresh_pipeline.migrate_initial_snapshot()
+    report = refresh_jobs.read_report(config.DEFAULT_SNAPSHOT_ID, "harness_report.json")
+    assert report["passed"] is True and report["total_requests"] == 24 and report["total_solves"] == 48
+    assert refresh_jobs.gate_is_current(refresh_jobs.snapshot_dir(config.DEFAULT_SNAPSHOT_ID))
+
+
+def test_migration_does_not_go_live_when_the_gate_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _isolate_snapshots(monkeypatch, tmp_path)
+    monkeypatch.setattr(refresh_pipeline, "_stage_harness", lambda sid, sdir: {"passed": False, "violations_count": 3})
+    with pytest.raises(refresh_pipeline.StageBlockedError, match="3 violation"):
+        refresh_pipeline.migrate_initial_snapshot()
+    assert not config.ACTIVE_SNAPSHOT_FILE.exists()
+
+
+def test_failed_rebuild_or_changed_files_block_publish(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A gate pass counts only for the exact files it checked, and is dropped as soon as a new job starts."""
+    _isolate_snapshots(monkeypatch, tmp_path)
+    migrate_with_stub_gate(monkeypatch)
+    sid = "2026-12-20_1"
+    sdir = refresh_jobs.snapshot_dir(sid)
+    shutil.copytree(refresh_jobs.snapshot_dir(config.DEFAULT_SNAPSHOT_ID), sdir)
+    gate_file = sdir / "reports" / "harness_report.json"
+    gate_passed = lambda: next(s for s in refresh_jobs.list_snapshots()["snapshots"] if s["snapshot_id"] == sid)["gate_passed"]  # noqa: E731
+    assert refresh_jobs.gate_is_current(sdir) and gate_passed()
+
+    # 1. A staged catalogue changes after the gate ran -> publish refused and the UI flag is off
+    cat_file = sdir / "processed" / "catalogue_shop_a.csv"
+    original = cat_file.read_bytes()
+    cat_file.write_bytes(original + b"\n")
+    assert not gate_passed()
+    with pytest.raises(refresh_jobs.JobConflictError, match="changed after the publish gate"):
+        refresh_jobs.publish(sid)
+    cat_file.write_bytes(original)
+    assert gate_passed()
+
+    # 2. A report without checksums cannot be used to publish
+    report = json.loads(gate_file.read_text(encoding="utf-8"))
+    refresh_jobs._atomic_write_json(gate_file, {k: v for k, v in report.items() if k != "checked_files"})
+    with pytest.raises(refresh_jobs.JobConflictError):
+        refresh_jobs.publish(sid)
+    refresh_jobs._atomic_write_json(gate_file, report)
+
+    # 3. A rebuild that dies at once still cancels the earlier pass
+    class _DeadWorker:
+        pid = 999_999_999
+
+        def __init__(self, *_a: Any, **_k: Any) -> None: ...
+
+        def wait(self) -> int:
+            return 1
+
+    monkeypatch.setattr(refresh_jobs.subprocess, "Popen", _DeadWorker)
+    refresh_jobs.start_job(sid, refresh_jobs.REBUILD_STAGES, wait=True)
+    assert not gate_file.exists() and not gate_passed()
+    with pytest.raises(refresh_jobs.JobConflictError, match="has not passed"):
+        refresh_jobs.publish(sid)
+    assert config.active_snapshot_id() == config.DEFAULT_SNAPSHOT_ID
+
+
 def test_initial_migration_matches_pre_migration_12_benchmark_builds_byte_identical() -> None:
     """Migrated snapshot 2026-11-14_1 produces identical builds on all 12 REFRESH_BENCHMARK_REQUESTS."""
     assert config.ACTIVE_SNAPSHOT_FILE.is_file()
@@ -144,7 +219,7 @@ def test_initial_migration_matches_pre_migration_12_benchmark_builds_byte_identi
 def test_validate_catches_every_blocking_error_and_warning(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Every Section 25.5 blocking error halts Stage 2; warnings are captured without blocking."""
     _isolate_snapshots(monkeypatch, tmp_path)
-    refresh_pipeline.migrate_initial_snapshot()
+    migrate_with_stub_gate(monkeypatch)
 
     valid_row = {
         "Category": "Memory",
@@ -216,7 +291,7 @@ def test_full_13_stage_synthetic_pipeline_idempotency_carryover_publish_and_roll
 ) -> None:
     """Run all 13 stages end-to-end on a SYNTHETIC fixture pair; check idempotency, gate, publish & rollback."""
     _isolate_snapshots(monkeypatch, tmp_path)
-    refresh_pipeline.migrate_initial_snapshot()
+    migrate_with_stub_gate(monkeypatch)
 
     syn_a, syn_b = build_synthetic_xlsx_from_active(
         tmp_path / "inputs",
@@ -296,7 +371,7 @@ def test_manual_entry_validation_and_snapshot_id_append_preserves_existing(
 ) -> None:
     """Section 25.7 validation enforces bounds/vocabulary, appends snapshot_id, and preserves verified rows."""
     _isolate_snapshots(monkeypatch, tmp_path)
-    refresh_pipeline.migrate_initial_snapshot()
+    migrate_with_stub_gate(monkeypatch)
     sdir = refresh_jobs.snapshot_dir("2026-12-20_1")
     (sdir / "interim").mkdir(parents=True, exist_ok=True)
     refresh_jobs._atomic_write_json(sdir / "interim" / "manual_entry_queue.json", [])

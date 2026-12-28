@@ -442,6 +442,28 @@ def create_staging_snapshot(
     return status
 
 
+# Files the publish gate solves against. Their checksums tie a gate result to one exact build.
+GATE_CHECKED_FILES: tuple[str, ...] = ("catalogue_shop_a.csv", "catalogue_shop_b.csv", "market_reference_set.csv")
+
+
+def gate_checksums(sdir: Path) -> dict[str, str]:
+    """Return SHA-256 checksums of the staged files that the publish gate checks."""
+    proc_dir = sdir / "processed"
+    return {
+        name: sha256_bytes((proc_dir / name).read_bytes())
+        for name in GATE_CHECKED_FILES
+        if (proc_dir / name).is_file()
+    }
+
+
+def gate_is_current(sdir: Path) -> bool:
+    """Return True only if the publish gate passed on exactly the files now staged in ``sdir``."""
+    harness = _read_json(sdir / "reports" / "harness_report.json")
+    if not isinstance(harness, dict) or not harness.get("passed", False):
+        return False
+    return bool(harness.get("checked_files")) and harness["checked_files"] == gate_checksums(sdir)
+
+
 def start_job(
     snapshot_id: str,
     stages: tuple[str, ...],
@@ -459,6 +481,10 @@ def start_job(
     invalid = [st for st in stages if st not in PIPELINE_STAGES]
     if invalid:
         raise ValidationInputError(f"Unknown pipeline stage(s): {invalid}")
+    if sid == config.active_snapshot_id():
+        raise JobConflictError(
+            f"Snapshot {sid!r} is live, so it cannot be rebuilt in place. Upload the price lists as a new snapshot instead."
+        )
 
     job_id = f"job_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
     acquire_job_lock(sid, stages, job_id, pid=os.getpid())
@@ -466,6 +492,8 @@ def start_job(
     reports_dir = sdir / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     log_path = reports_dir / "pipeline.log"
+    # An earlier gate result no longer applies once a job starts, even if the job later fails.
+    (reports_dir / "harness_report.json").unlink(missing_ok=True)
 
     # Update status.json before launching worker
     status = _read_json(sdir / "status.json", default={}) or {}
@@ -583,6 +611,9 @@ def list_snapshots() -> dict[str, Any]:
                 continue
             st = _read_json(child / "status.json", default={}) or {}
             harness = _read_json(child / "reports" / "harness_report.json")
+            gate_passed = isinstance(harness, dict) and bool(harness.get("passed", False))
+            if gate_passed and harness.get("checked_files"):  # reports published before v3.6.1 have no checksums
+                gate_passed = gate_is_current(child)
             snapshots.append({
                 "snapshot_id": child.name,
                 "state": st.get("state", "unknown"),
@@ -593,7 +624,7 @@ def list_snapshots() -> dict[str, Any]:
                 "note": st.get("note", ""),
                 "is_active": child.name == active_id,
                 "is_previous": child.name == prev_id,
-                "gate_passed": bool(harness.get("passed", False)) if isinstance(harness, dict) else False,
+                "gate_passed": gate_passed,
             })
 
     return {
@@ -1094,6 +1125,10 @@ def publish(snapshot_id: str, *, note: str = "") -> dict[str, Any]:
     if not isinstance(harness, dict) or not harness.get("passed", False):
         raise JobConflictError(
             f"Publish gate has not passed for snapshot {sid!r}. Run Rebuild and resolve gate failures first."
+        )
+    if not gate_is_current(sdir):
+        raise JobConflictError(
+            f"The staged files of snapshot {sid!r} changed after the publish gate ran. Run Rebuild again first."
         )
     for shop in config.SHOP_IDS:
         if not (sdir / "processed" / f"catalogue_{shop}.csv").is_file():

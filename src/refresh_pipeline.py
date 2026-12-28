@@ -130,6 +130,7 @@ def migrate_initial_snapshot(snapshot_id: str = config.DEFAULT_SNAPSHOT_ID) -> d
     """Migrate current ``data/processed/`` and ``models/*_<id>*`` into ``data/snapshots/<id>/`` (25.3).
 
     Idempotent: preserves original ``data/processed/`` and ``models/`` copies so Step 3–17 tests remain green.
+    Runs the real publish gate and raises ``StageBlockedError`` before going live if it does not pass.
     """
     sid = refresh_jobs.validate_snapshot_id(snapshot_id)
     sdir = refresh_jobs.snapshot_dir(sid)
@@ -157,20 +158,14 @@ def migrate_initial_snapshot(snapshot_id: str = config.DEFAULT_SNAPSHOT_ID) -> d
             shutil.copy2(src_i, sdir / "interim" / fname)
             copied_interim.append(fname)
 
-    now = _utc_now()
-    if not (sdir / "reports" / "harness_report.json").is_file():
-        refresh_jobs._atomic_write_json(
-            sdir / "reports" / "harness_report.json",
-            {
-                "snapshot_id": sid,
-                "passed": True,
-                "source": "initial_migration",
-                "checked_at": now,
-                "violations_count": 0,
-                "violations": [],
-            },
-        )
+    if not refresh_jobs.gate_is_current(sdir):
+        gate = _stage_harness(sid, sdir)
+        if not gate["passed"]:
+            raise StageBlockedError(
+                f"Publish gate failed for {sid!r} with {gate['violations_count']} violation(s); snapshot not published."
+            )
 
+    now = _utc_now()
     status = {
         "snapshot_id": sid,
         "created_at": now,
@@ -1068,6 +1063,7 @@ def _stage_match_model_retrain(snapshot_id: str, sdir: Path, *, retrain: bool = 
 def _stage_harness(snapshot_id: str, sdir: Path) -> dict[str, Any]:
     proc_dir = sdir / "processed"
     violations: list[dict[str, Any]] = []
+    checked_files = refresh_jobs.gate_checksums(sdir)
 
     try:
         cats: dict[ShopId, list[Part]] = {
@@ -1163,6 +1159,7 @@ def _stage_harness(snapshot_id: str, sdir: Path) -> dict[str, Any]:
         "snapshot_id": snapshot_id,
         "passed": len(violations) == 0,
         "checked_at": _utc_now(),
+        "checked_files": checked_files,
         "total_requests": len(entries),
         "total_solves": total_solves,
         "violations_count": len(violations),
@@ -1403,7 +1400,12 @@ def run_stage(
         _update_status(sdir, stage=stage, stage_state="failed", stage_message=str(exc), overall_state="failed", error=f"{exc}\n{traceback.format_exc()}")
         raise
 
-    next_overall = "waiting_review" if stage == "link" else ("ready_to_publish" if stage == "diff" else "staged")
+    if stage == "link":
+        next_overall = "waiting_review"
+    elif stage == "diff" and refresh_jobs.gate_is_current(sdir):
+        next_overall = "ready_to_publish"
+    else:
+        next_overall = "staged"
     _update_status(sdir, stage=stage, stage_state="done", stage_message="Completed.", overall_state=next_overall)
     return res
 

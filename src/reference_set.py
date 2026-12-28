@@ -137,15 +137,19 @@ def save_reference_set(ref_df: pd.DataFrame, path: Optional[Path] = None) -> Pat
 
 
 def generate_reference_sets() -> dict[str, Path]:
-    """Generate the active ``market_reference_set.csv`` and the real-catalogue preview."""
+    """Generate ``data/processed/market_reference_set.csv`` and the real-catalogue preview.
+
+    Reads the same ``data/processed/`` catalogues that ``tiers.run_step5_pipeline`` updates, not the
+    published snapshot, so the reference set always describes the catalogues stored beside it.
+    """
     active_source = config.DATA_SOURCE  # "sample" during core dev (Section 17 Step 3)
-    cat_a = data_loader.load_catalogue("shop_a", active_source)  # type: ignore[arg-type]
-    cat_b = data_loader.load_catalogue("shop_b", active_source)  # type: ignore[arg-type]
+    cat_a = data_loader.load_catalogue_from_path(config.CATALOGUE_FILES[active_source]["shop_a"])
+    cat_b = data_loader.load_catalogue_from_path(config.CATALOGUE_FILES[active_source]["shop_b"])
     ref_active = build_reference_set(cat_a, cat_b)
     active_path = save_reference_set(ref_active, config.MARKET_REFERENCE_SET_FILE)
 
-    real_a = data_loader.load_catalogue("shop_a", "real")
-    real_b = data_loader.load_catalogue("shop_b", "real")
+    real_a = data_loader.load_catalogue_from_path(config.CATALOGUE_FILES["real"]["shop_a"])
+    real_b = data_loader.load_catalogue_from_path(config.CATALOGUE_FILES["real"]["shop_b"])
     ref_real = build_reference_set(real_a, real_b)
     real_preview_path = save_reference_set(
         ref_real,

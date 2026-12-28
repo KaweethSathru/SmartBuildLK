@@ -1,6 +1,8 @@
 """Tests for src/reference_set.py (Step 4: market reference set & Section 16 invariance)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -131,6 +133,22 @@ def test_adding_old_dataset_only_parts_does_not_change_reference_set_or_percenti
         s_with = ref_with_old.loc[ref_with_old["metric"] == m, "benchmark_score"].tolist()
         for score in s_base:
             assert _pct_rank(score, s_base) == pytest.approx(_pct_rank(score, s_with))
+
+
+def test_generate_reference_sets_reads_the_folder_it_writes_to(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The reference set must describe data/processed/, even when a different snapshot is published."""
+    assert config.active_snapshot_id() != config.DEFAULT_SNAPSHOT_ID  # otherwise this test proves nothing
+    monkeypatch.setattr(config, "MARKET_REFERENCE_SET_FILE", tmp_path / "market_reference_set.csv")
+    monkeypatch.setattr(config, "INTERIM_DIR", tmp_path)
+    paths = reference_set.generate_reference_sets()
+
+    processed = [data_loader.load_catalogue_from_path(config.PROCESSED_DIR / f"catalogue_{s}.csv") for s in config.SHOP_IDS]
+    expected = reference_set.save_reference_set(reference_set.build_reference_set(*processed), tmp_path / "expected.csv")
+    published = [data_loader.load_catalogue(s, "real") for s in config.SHOP_IDS]
+    other = reference_set.save_reference_set(reference_set.build_reference_set(*published), tmp_path / "published.csv")
+    for path in paths.values():
+        assert path.read_bytes() == expected.read_bytes()
+        assert path.read_bytes() != other.read_bytes()
 
 
 def test_real_preview_reference_set_counts_and_saved_artifacts() -> None:
