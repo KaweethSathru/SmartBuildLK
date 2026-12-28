@@ -107,10 +107,11 @@ def test_real_tight_450k_525k_builds_preserve_cpu_gpu_on_16gb() -> None:
 
 
 def test_real_4k_1m_and_1_5m_keep_32gb_without_gpu_downgrade() -> None:
-    """4K best_performance at LKR 1M keeps RTX 5070 + 32 GB and at LKR 1.5M keeps RTX 5080 + 32 GB."""
+    """Snapshot-1 regression: 4K best_performance at LKR 1M keeps RTX 5070 + 32 GB and at LKR 1.5M keeps RTX 5080 + 32 GB."""
+    s1_dir = config.active_processed_dir(config.DEFAULT_SNAPSHOT_ID)
     cats = {
-        "shop_a": data_loader.load_catalogue("shop_a", "real"),
-        "shop_b": data_loader.load_catalogue("shop_b", "real"),
+        "shop_a": data_loader.load_catalogue_from_path(s1_dir / "catalogue_shop_a.csv"),
+        "shop_b": data_loader.load_catalogue_from_path(s1_dir / "catalogue_shop_b.csv"),
     }
     req_1m = Request(("gaming",), "4K", 1000000, style="best_performance")
     rec_1m = recommender.recommend(req_1m, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)

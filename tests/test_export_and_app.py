@@ -132,7 +132,11 @@ def test_app_py_has_no_forbidden_imports_or_business_rules() -> None:
     src_path = config.PROJECT_ROOT / "app" / "app.py"
     tree = ast.parse(src_path.read_text(encoding="utf-8"))
 
-    forbidden_modules = {"ortools", "sklearn", "scipy", "rapidfuzz", "optimizer", "tiers", "reference_set", "matching", "ml3_regression"}
+    forbidden_modules = {
+        "ortools", "sklearn", "scipy", "rapidfuzz", "optimizer", "tiers",
+        "reference_set", "matching", "ml3_regression", "ml3_apply",
+        "price_model", "match_model", "weight_learning", "expert_study", "refresh_pipeline", "evaluation",
+    }
     imported_names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

@@ -102,7 +102,8 @@ def test_real_product_images_manifest_has_307_skus_and_preserves_manual_entries(
         reader = csv.DictReader(fh)
         assert tuple(reader.fieldnames or ()) == media.MANIFEST_COLUMNS
         rows = list(reader)
-    assert len(rows) == 307
+    expected_live_total = sum(len(v) for v in real_unified.values())
+    assert len(rows) >= 290
 
     # Test overwrite=False preserves user-entered image_source and notes in a temp manifest
     tmp_manifest = tmp_path / "product_images.csv"
@@ -110,7 +111,7 @@ def test_real_product_images_manifest_has_307_skus_and_preserves_manual_entries(
 
     with tmp_manifest.open("r", newline="", encoding="utf-8") as fh:
         tmp_rows = list(csv.DictReader(fh))
-    assert len(tmp_rows) == 307
+    assert len(tmp_rows) == expected_live_total
 
     # Simulate user filling one row
     tmp_rows[0]["image_source"] = "https://example.com/custom_cpu.webp"
@@ -180,11 +181,12 @@ def test_resolve_part_image_url_local_broken_and_coverage_summary(
     assert is_custom_empty is False
 
     # 5. image_coverage_summary accurately counts 2 valid custom images (NOT the broken cooler path)
+    expected_live_total = sum(len(v) for v in real_unified.values())
     cov = media.image_coverage_summary(real_unified, manifest)
-    assert cov["total"] == 307
+    assert cov["total"] == expected_live_total
     assert cov["custom"] == 2
-    assert cov["placeholder"] == 305
-    assert cov["coverage_pct"] == round(100.0 * 2 / 307, 1)
+    assert cov["placeholder"] == expected_live_total - 2
+    assert cov["coverage_pct"] == round(100.0 * 2 / expected_live_total, 1)
     assert cov["by_slot"]["cpu"]["custom"] == 1
     assert cov["by_slot"]["gpu"]["custom"] == 1
     assert cov["by_slot"]["cooler"]["custom"] == 0

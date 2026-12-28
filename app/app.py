@@ -89,12 +89,23 @@ def _fmt_metric_summary(part: Part, uses: tuple[str, ...]) -> str:
             m = part.metrics[m_name]
             t_lbl = TIER_NAMES.get(m.tier, f"Tier {m.tier}") if m.tier is not None else "n/a"
             pct_s = f"{m.percentile:.0f}th pct" if m.percentile is not None else "n/a"
-            chunks.append(f"{m_name}: {m.score:.1f} ({pct_s}, {t_lbl} — percentile bands)")
+            if m.type == "estimated":
+                rng_txt = (
+                    f" (est. {m.est_low:.1f}\u2013{m.est_high:.1f})"
+                    if m.est_low is not None and m.est_high is not None
+                    else ""
+                )
+                chunks.append(
+                    f"{m_name}: {m.score:.1f}{rng_txt} [Estimated by ML] ({pct_s}, {t_lbl} — percentile bands)"
+                )
+            else:
+                chunks.append(f"{m_name}: {m.score:.1f} ({pct_s}, {t_lbl} — percentile bands)")
     return " | ".join(chunks) if chunks else "—"
 
 
 @st.cache_data(show_spinner=False)
-def _load_catalogues(source: str) -> dict[ShopId, list[Part]]:
+def _load_catalogues(source: str, snapshot_id: str = "") -> dict[ShopId, list[Part]]:
+    _ = snapshot_id
     cats: dict[ShopId, list[Part]] = {}
     for shop in ("shop_a", "shop_b"):
         shop_id: ShopId = shop  # type: ignore[assignment]
@@ -115,8 +126,9 @@ def _cached_budgets_and_mins(
     gpu_brand: str,
     ssd_size_gb: Optional[int],
     hdd_size_gb: Optional[int],
+    snapshot_id: str = "",
 ) -> tuple[list[int], dict[str, Optional[int]]]:
-    cats = _load_catalogues(source)
+    cats = _load_catalogues(source, snapshot_id)
     probe = Request(
         uses=uses,
         resolution=resolution,          # type: ignore[arg-type]
@@ -140,8 +152,9 @@ def _cached_budget_curve(
     storage_mode: str,
     style: str,
     sample_budgets: tuple[int, ...],
+    snapshot_id: str = "",
 ) -> list[dict]:
-    cats = _load_catalogues(source)
+    cats = _load_catalogues(source, snapshot_id)
     pts: list[dict] = []
     for b in sample_budgets:
         r = Request(
@@ -161,8 +174,8 @@ def _cached_budget_curve(
 
 
 @st.cache_data(show_spinner=False)
-def _cached_unified_catalogue(source: str) -> dict[str, list[manual_builder.UnifiedPartOption]]:
-    cats = _load_catalogues(source)
+def _cached_unified_catalogue(source: str, snapshot_id: str = "") -> dict[str, list[manual_builder.UnifiedPartOption]]:
+    cats = _load_catalogues(source, snapshot_id)
     return manual_builder.build_unified_catalogue(cats, data_source=source)
 
 
@@ -172,8 +185,8 @@ def _load_image_manifest() -> dict[str, str]:
 
 
 @st.cache_data(show_spinner=False)
-def _cached_value_frontier(source: str, metric: str) -> pd.DataFrame:
-    cats = _load_catalogues(source)
+def _cached_value_frontier(source: str, metric: str, snapshot_id: str = "") -> pd.DataFrame:
+    cats = _load_catalogues(source, snapshot_id)
     pooled = [p for lst in cats.values() for p in lst if not p.reference_only]
     return analytics.compute_value_frontier(pooled, metric, data_source=source)
 
@@ -190,8 +203,9 @@ def _cached_sensitivity_curve(
     ssd_size_gb: Optional[int],
     hdd_size_gb: Optional[int],
     style: str,
+    snapshot_id: str = "",
 ) -> pd.DataFrame:
-    cats = _load_catalogues(source)
+    cats = _load_catalogues(source, snapshot_id)
     req_probe = Request(
         uses=uses,
         resolution=resolution,          # type: ignore[arg-type]
@@ -267,7 +281,8 @@ def _run_autobuild(req: Request, cats: dict[ShopId, list[Part]]) -> None:
 # ---------------------------------------------------------------------------
 _init_session_state()
 source: str = st.session_state.data_source
-cats = _load_catalogues(source)
+active_snapshot: str = config.active_snapshot_id() if source == "real" else "sample"
+cats = _load_catalogues(source, active_snapshot)
 
 st.set_page_config(page_title=config.app_header(source), layout="wide")
 st.title(config.app_header(source))
@@ -311,6 +326,22 @@ SLOT_PLURALS: dict[str, str] = {
     "psu": "PSUs",
     "case": "cases",
 }
+
+
+FAIR_PRICE_BADGE: dict[str, str] = {
+    "good_deal": "Good deal",
+    "fair": "Fair price",
+    "overpriced": "Above expected",
+}
+
+
+def _fmt_fair_price_tag(part: Part) -> str:
+    """Compact presentation tag reading strictly from ``Part.fair_price`` (no ML imports)."""
+    fp = part.fair_price
+    if fp is None:
+        return ""
+    lbl = FAIR_PRICE_BADGE.get(fp.label, fp.label)
+    return f" • `{lbl}` *(exp. LKR {fp.low_lkr:,}–{fp.high_lkr:,})*"
 
 
 def _fmt_filter_val(fkey: str, val: object) -> str:
@@ -424,7 +455,7 @@ def _plot_pareto_frontier(df: pd.DataFrame, metric: str, category_label: str) ->
 
 def _render_manual_build(cats: dict[ShopId, list[Part]], source: str) -> None:
     """Render the Manual Build (Custom PC Builder) sidebar and main dashboard (Section 3.4)."""
-    unified = _cached_unified_catalogue(source)
+    unified = _cached_unified_catalogue(source, active_snapshot)
     img_manifest = _load_image_manifest()
     shop_a_lbl = _shop_label("shop_a", source)
     shop_b_lbl = _shop_label("shop_b", source)
@@ -756,6 +787,7 @@ def _render_manual_build(cats: dict[ShopId, list[Part]], source: str) -> None:
                         r_txt.markdown(
                             f"**{SLOT_LABELS[slot]}:** {sr.selected_part.name} — "
                             f"`LKR {sr.selected_part.price_lkr:,}` *(Exact match)*"
+                            f"{_fmt_fair_price_tag(sr.selected_part)}"
                         )
                     elif sr.status == "substituted" and sr.selected_part is not None:
                         img_src, _ = media.resolve_part_image(slot, sr.selected_part.name, img_manifest)
@@ -781,6 +813,11 @@ def _render_manual_build(cats: dict[ShopId, list[Part]], source: str) -> None:
                         st.error(f"**{SLOT_LABELS[slot]}:** {sr.reason}")
 
                 st.markdown(f"**Total ({shop_lbl}):** `LKR {sc.total_price_lkr:,}`")
+                if any(
+                    sr.selected_part is not None and sr.selected_part.fair_price is not None
+                    for sr in sc.slot_resolutions.values()
+                ):
+                    st.caption(explain.fair_price_disclaimer(sc.price_date))
 
                 # Live Power & PSU Load Meter
                 if sc.peak_w is not None and sc.psu_load is not None and sc.recommended_psu_w is not None:
@@ -908,7 +945,7 @@ with st.sidebar:
 
     # 4. Budget (LKR) — populated dynamically from recommender.budget_list
     budgets, mode_mins = _cached_budgets_and_mins(
-        source, selected_uses, resolution, storage_mode, "any", "any", None, None,
+        source, selected_uses, resolution, storage_mode, "any", "any", None, None, active_snapshot,
     )
     min_ssd_str = f"LKR {mode_mins['ssd_only']:,}" if mode_mins["ssd_only"] is not None else "N/A"
     min_mix_str = f"LKR {mode_mins['ssd_hdd']:,}" if mode_mins["ssd_hdd"] is not None else "N/A"
@@ -1096,7 +1133,8 @@ if active_shop is not None and active_build is not None:
             col_part.markdown(f"{part.name}  \n<small>{metric_txt}</small>", unsafe_allow_html=True)
         else:
             col_part.write(part.name)
-        col_price.markdown(f"LKR {part.price_lkr:,}  \n({share_pct:.1f}% budget)")
+        fp_tag = _fmt_fair_price_tag(part)
+        col_price.markdown(f"LKR {part.price_lkr:,}  \n({share_pct:.1f}% budget){fp_tag}")
 
         chosen_pid = col_edit.selectbox(
             f"Change {slot}",
@@ -1118,6 +1156,9 @@ if active_shop is not None and active_build is not None:
             st.session_state.locks.add(slot)
         else:
             st.session_state.locks.discard(slot)
+
+    if any(p.fair_price is not None for p in active_build.parts.values()):
+        st.caption(explain.fair_price_disclaimer(rec.price_dates.get(active_shop, "unknown date")))
 
     # Apply manual edit immediately and recompute totals/checks via recommender
     if edited_now:
@@ -1354,12 +1395,12 @@ with tab_charts:
     )
     c_left, c_right = st.columns(2)
     cpu_metric_plot = config.USE_PROFILES[active_req.uses[0]]["cpu_metric"]
-    cpu_frontier_df = _cached_value_frontier(source, cpu_metric_plot)
+    cpu_frontier_df = _cached_value_frontier(source, cpu_metric_plot, active_snapshot)
     if not cpu_frontier_df.empty:
         c_left.plotly_chart(_plot_pareto_frontier(cpu_frontier_df, cpu_metric_plot, "CPU"), width="stretch")
 
     gpu_metric_plot = config.USE_PROFILES[active_req.uses[0]]["gpu_metric"] or "gpu_gaming"
-    gpu_frontier_df = _cached_value_frontier(source, gpu_metric_plot)
+    gpu_frontier_df = _cached_value_frontier(source, gpu_metric_plot, active_snapshot)
     if not gpu_frontier_df.empty:
         c_right.plotly_chart(_plot_pareto_frontier(gpu_frontier_df, gpu_metric_plot, "GPU"), width="stretch")
 
@@ -1427,7 +1468,7 @@ with tab_charts:
     req_sig = (
         source, active_req.uses, active_req.resolution, active_req.budget_lkr,
         active_req.cpu_brand, active_req.gpu_brand, active_req.storage_mode,
-        active_req.ssd_size_gb, active_req.hdd_size_gb, active_req.style,
+        active_req.ssd_size_gb, active_req.hdd_size_gb, active_req.style, active_snapshot,
     )
     if st.button("Run Budget Sensitivity Analysis", key="run_sensitivity_btn"):
         st.session_state.sensitivity_active_sig = req_sig
@@ -1516,6 +1557,25 @@ with tab_cov:
     st.subheader("Catalogue Data Coverage (Per Shop & Slot)")
     cov_rows = recommender.data_coverage_summary(cats, active_req)
     st.dataframe(pd.DataFrame(cov_rows), width="stretch", hide_index=True)
+
+    st.subheader("Benchmark Provenance Coverage (Per Shop & Metric)")
+    metric_cov_rows = recommender.metric_coverage_summary(cats, data_source=source)
+    st.dataframe(pd.DataFrame(metric_cov_rows), width="stretch", hide_index=True)
+
+    ml3_gates = recommender.ml3_gate_summary()
+    if ml3_gates:
+        st.subheader("ML-3 Benchmark Estimation Gate Status")
+        st.dataframe(pd.DataFrame(ml3_gates), width="stretch", hide_index=True)
+
+    price_gates = recommender.fair_price_gate_summary()
+    if price_gates:
+        st.subheader("Model A — Fair Price Model Acceptance Gates (Per Slot)")
+        st.caption(
+            explain.fair_price_disclaimer(
+                rec.price_dates.get(active_shop, "unknown date") if active_shop else "unknown date"
+            )
+        )
+        st.dataframe(pd.DataFrame(price_gates), width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------------------
 # Mandatory Footer & Attributions (Sections 3.3, 14, 19, 22.7)

@@ -34,6 +34,11 @@ CPU_CAT_FEATURES: tuple[str, ...] = ("brand",)
 GPU_NUM_FEATURES: tuple[str, ...] = ("release_year", "memory_gb", "tdp_w")
 GPU_CAT_FEATURES: tuple[str, ...] = ("brand", "segment")
 
+FEATURES: dict[str, tuple[str, ...]] = {
+    "cpu_mt": CPU_NUM_FEATURES + CPU_CAT_FEATURES,
+    "gpu_compute": GPU_NUM_FEATURES + GPU_CAT_FEATURES,
+}
+
 # Forbidden target-leakage columns that must NEVER appear in any feature list
 FORBIDDEN_LEAKAGE_COLS: frozenset[str] = frozenset({
     "gaming_score", "bench_score", "relative_pct", "rank", "price", "price_lkr",

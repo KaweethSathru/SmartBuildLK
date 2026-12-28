@@ -6,6 +6,7 @@ Do not rename a constant or change a default without recording it in DECISIONS.m
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Optional
 
@@ -20,14 +21,54 @@ RAW_DIR: Path = DATA_DIR / "raw"                 # never edited
 INTERIM_DIR: Path = DATA_DIR / "interim"
 PROCESSED_DIR: Path = DATA_DIR / "processed"
 MANUAL_ENTRY_DIR: Path = DATA_DIR / "manual_entry"
+EVALUATION_DIR: Path = DATA_DIR / "evaluation"
+SNAPSHOTS_DIR: Path = DATA_DIR / "snapshots"
+ACTIVE_SNAPSHOT_FILE: Path = SNAPSHOTS_DIR / "active.json"
+SNAPSHOT_HISTORY_FILE: Path = SNAPSHOTS_DIR / "history.csv"
 SAMPLE_DIR: Path = DATA_DIR / "sample"
 ASSETS_DIR: Path = PROJECT_ROOT / "assets"
 IMAGES_DIR: Path = ASSETS_DIR / "images"
 PRODUCT_IMAGES_DIR: Path = IMAGES_DIR / "products"
 PLACEHOLDER_IMAGES_DIR: Path = IMAGES_DIR / "placeholders"
 PRODUCT_IMAGES_MANIFEST_FILE: Path = MANUAL_ENTRY_DIR / "product_images.csv"
+ML3_FEATURES_MANUAL_ENTRY_FILE: Path = MANUAL_ENTRY_DIR / "05_ml3_features_manual_entry.csv"
 MODELS_DIR: Path = PROJECT_ROOT / "models"
 REPORTS_DIR: Path = PROJECT_ROOT / "reports"
+DEFAULT_SNAPSHOT_ID: str = "2026-11-14_1"    # Initial real snapshot id (Section 25.3)
+SNAPSHOT_KEEP: int = 10                       # Max non-active/non-previous snapshots to retain (25.3)
+REFRESH_PRICE_JUMP_FLAG_PCT: int = 30         # [ASSUMPTION] 25.5 price jump warning vs previous snapshot (%)
+ADMIN_MAX_UPLOAD_MB: int = 10                 # 25.11 max upload size per shop file (MB)
+
+
+def active_snapshot_id() -> str:
+    """Return the active snapshot ID from ``active.json``, falling back to ``DEFAULT_SNAPSHOT_ID``."""
+    if ACTIVE_SNAPSHOT_FILE.is_file():
+        try:
+            payload = json.loads(ACTIVE_SNAPSHOT_FILE.read_text(encoding="utf-8"))
+            sid = str(payload.get("snapshot_id") or "").strip()
+            if sid:
+                return sid
+        except (OSError, ValueError):
+            pass
+    return DEFAULT_SNAPSHOT_ID
+
+
+def active_processed_dir(snapshot_id: Optional[str] = None) -> Path:
+    """Return ``data/snapshots/<id>/processed`` if present, else fall back to ``PROCESSED_DIR`` (25.3)."""
+    sid = snapshot_id if snapshot_id is not None else active_snapshot_id()
+    snap_proc = SNAPSHOTS_DIR / sid / "processed"
+    if snap_proc.is_dir():
+        return snap_proc
+    return PROCESSED_DIR
+
+
+def active_models_dir(snapshot_id: Optional[str] = None) -> Path:
+    """Return ``data/snapshots/<id>/models`` if present, else fall back to ``MODELS_DIR`` (25.3)."""
+    sid = snapshot_id if snapshot_id is not None else active_snapshot_id()
+    snap_models = SNAPSHOTS_DIR / sid / "models"
+    if snap_models.is_dir():
+        return snap_models
+    return MODELS_DIR
 
 SHOP_IDS: tuple[str, ...] = ("shop_a", "shop_b")
 
@@ -341,6 +382,48 @@ TEST_SOLVE_MAX_DETERMINISTIC_TIME: int = 5  # [ASSUMPTION] property tests (22.8)
 VALUE_OUTLIER_Z_THRESHOLD: float = 1.0      # [ASSUMPTION] +-1.0 sigma log-linear residual cutoff
 SENSITIVITY_CURVE_DEFAULT_POINTS: int = 9   # [ASSUMPTION] budget points for live sensitivity curve
 
+# ML-3 live integration (v3.6 Addendum Section 24.1 & 28.1)
+ML3_NEWGEN_YEAR: int = 2024
+ML3_MIN_NEWGEN_R2: float = 0.60             # [ASSUMPTION] 24.1.5
+ML3_MAX_NEWGEN_MAPE: float = 25.0           # [ASSUMPTION] 24.1.5 (%)
+ML3_INTERVAL_COVERAGE: float = 0.80         # [ASSUMPTION] 24.1.6 split-conformal coverage
+ML3_ESTIMATES_IN_REFERENCE_SET: bool = True # [ASSUMPTION] 24.1.8
+
+# Model A — Fair Price Model / hedonic pricing (v3.6 Addendum Section 24.2 & 28.1)
+PRICE_MODEL_MIN_ROWS: int = 20              # [ASSUMPTION] 24.2.2 min unified rows per slot
+PRICE_MODEL_CV_REPEATS: int = 5             # 24.2.5 repeated GroupKFold repeats
+PRICE_MODEL_MAX_MAPE: float = 15.0          # [ASSUMPTION] 24.2.6 max CV MAPE (%) gate
+PRICE_MODEL_MIN_GAIN_PCT: int = 20          # [ASSUMPTION] 24.2.6 min MAE gain (%) vs median baseline
+PRICE_MODEL_INTERVAL_COVERAGE: float = 0.80 # [ASSUMPTION] 24.2.7 OOF conformal interval coverage
+FAIR_PRICE_ROUNDING_LKR: int = 500          # 24.2.7 round fair_price_lkr to nearest LKR 500
+FAIR_PRICE_IN_OPTIMIZER: bool = False       # [ASSUMPTION] 24.2.8 off by default
+FAIR_PRICE_PENALTY_BEST_VALUE: int = 10     # [ASSUMPTION] 24.2.8 per-part penalty in best_value when enabled
+
+# Model B — Product Matching Classifier / entity resolution (v3.6 Addendum Section 24.3 & 28.1)
+MATCH_CANDIDATES_K: int = 10                # [ASSUMPTION] 24.3.2 top-K blocking candidates
+MATCH_TARGET_PRECISION: float = 0.98        # [ASSUMPTION] 24.3.7 target OOF precision for auto-accept
+MATCH_REJECT_P: float = 0.20                # [ASSUMPTION] 24.3.7 below this -> reject (new product)
+MATCH_MARGIN_P: float = 0.20                # [ASSUMPTION] 24.3.7 min p1 - p2 gap for auto-accept
+
+# Evaluation & mandatory audits (v3.6 Addendum Sections A.4, 25.8, 26.1, 26.2, 26.6b, 28.1)
+MATCH_AUDIT_SAMPLE_N: int = 60              # A.4 stratified matching accuracy audit sample size
+MANUAL_ENTRY_AUDIT_FRACTION: float = 0.20   # A.4 fraction of manual-entry rows re-checked
+SECOND_SNAPSHOT_MIN_DAYS: int = 21          # [ASSUMPTION] 26.6b min days between real price snapshots
+REFRESH_BENCHMARK_REQUESTS: tuple[dict[str, Any], ...] = (
+    {"id": "gaming_1080p_1.5x", "uses": ("gaming",), "resolution": "1080p", "budget_multiplier": 1.5, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "gaming_1080p_3.0x", "uses": ("gaming",), "resolution": "1080p", "budget_multiplier": 3.0, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "gaming_1440p_1.5x", "uses": ("gaming",), "resolution": "1440p", "budget_multiplier": 1.5, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "gaming_1440p_3.0x", "uses": ("gaming",), "resolution": "1440p", "budget_multiplier": 3.0, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "video_editing_1.5x", "uses": ("video_editing",), "resolution": None, "budget_multiplier": 1.5, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "video_editing_3.0x", "uses": ("video_editing",), "resolution": None, "budget_multiplier": 3.0, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "programming_1.5x", "uses": ("programming",), "resolution": None, "budget_multiplier": 1.5, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "programming_3.0x", "uses": ("programming",), "resolution": None, "budget_multiplier": 3.0, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "office_1.5x", "uses": ("office",), "resolution": None, "budget_multiplier": 1.5, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "office_3.0x", "uses": ("office",), "resolution": None, "budget_multiplier": 3.0, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "general_1.5x", "uses": ("general",), "resolution": None, "budget_multiplier": 1.5, "storage_mode": "ssd_only", "style": "best_performance"},
+    {"id": "general_3.0x", "uses": ("general",), "resolution": None, "budget_multiplier": 3.0, "storage_mode": "ssd_only", "style": "best_performance"},
+)
+
 # ---------------------------------------------------------------------------
 # Catalogue columns (Section 22.2), in a fixed order
 # ---------------------------------------------------------------------------
@@ -380,8 +463,21 @@ def _unique_in_order(items: list[str]) -> tuple[str, ...]:
 CATALOGUE_SPEC_COLUMNS: tuple[str, ...] = _unique_in_order(
     [c for cols in CATALOGUE_SLOT_COLUMNS.values() for c in cols]
 )
+METRIC_EST_SUFFIXES: tuple[str, ...] = ("est_low", "est_high", "est_model", "est_snapshot")
+CATALOGUE_ML3_ESTIMATE_COLUMNS: tuple[str, ...] = tuple(
+    f"{m}_{s}" for m in METRICS for s in METRIC_EST_SUFFIXES
+)
+CATALOGUE_V36_STEP15_COLUMNS: tuple[str, ...] = ("snapshot_id",) + CATALOGUE_ML3_ESTIMATE_COLUMNS
+CATALOGUE_FAIR_PRICE_COLUMNS: tuple[str, ...] = (
+    "fair_price_lkr", "fair_price_low_lkr", "fair_price_high_lkr",
+    "price_gap_pct", "price_label", "price_model_id",
+)
 CATALOGUE_COLUMNS: tuple[str, ...] = (
-    CATALOGUE_COMMON_COLUMNS + CATALOGUE_METRIC_COLUMNS + CATALOGUE_SPEC_COLUMNS
+    CATALOGUE_COMMON_COLUMNS
+    + CATALOGUE_METRIC_COLUMNS
+    + CATALOGUE_SPEC_COLUMNS
+    + CATALOGUE_V36_STEP15_COLUMNS
+    + CATALOGUE_FAIR_PRICE_COLUMNS
 )
 
 MARKET_REFERENCE_SET_COLUMNS: tuple[str, ...] = (

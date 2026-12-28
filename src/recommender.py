@@ -11,8 +11,9 @@ Public API (Section 22.3):
 """
 from __future__ import annotations
 
+import json
 import math
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from src import config, optimizer, power, rules, scoring
 from src.models import Build, Part, Recommendation, Request, RuleResult, ShopId, SolveResult
@@ -516,6 +517,125 @@ def data_coverage_summary(cats: dict[ShopId, list[Part]], req: Request) -> list[
                 "exclusion_reasons": "; ".join(reasons) if reasons else "none",
             })
     return rows
+
+
+def metric_coverage_summary(
+    cats: dict[ShopId, list[Part]],
+    data_source: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    """Per-shop, per-metric counts of measured, modelled, estimated, proxy, and missing scores (24.1.10)."""
+    rows: list[dict[str, Any]] = []
+    for shop in ("shop_a", "shop_b"):
+        shop_id: ShopId = shop  # type: ignore[assignment]
+        shop_parts = [p for p in cats.get(shop_id, []) if not p.reference_only and p.shop == shop_id]
+        shop_disp = config.shop_display_name(shop_id, data_source)
+        for metric_name, meta in config.METRICS.items():
+            target_slot = str(meta["category"])
+            sub = [p for p in shop_parts if p.slot == target_slot]
+            counts = {"measured": 0, "modelled": 0, "estimated": 0, "proxy": 0, "missing": 0}
+            for part in sub:
+                m_obj = part.metrics.get(metric_name)
+                if m_obj is None or m_obj.score is None:
+                    counts["missing"] += 1
+                elif m_obj.type in counts:
+                    counts[m_obj.type] += 1
+                else:
+                    counts["missing"] += 1
+            rows.append({
+                "shop": shop_disp,
+                "metric": metric_name,
+                "category": target_slot,
+                "total": len(sub),
+                **counts,
+            })
+    return rows
+
+
+def ml3_gate_summary(snapshot_id: Optional[str] = None) -> list[dict[str, Any]]:
+    """Read saved ML-3 model selection & gate JSON summaries without importing ML modules (24.1.10)."""
+    sid = snapshot_id if snapshot_id is not None else config.active_snapshot_id()
+    models_dir = config.active_models_dir(sid)
+    out: list[dict[str, Any]] = []
+    for metric_name in ("cpu_mt", "gpu_compute"):
+        path = models_dir / f"ml3_{metric_name}_{sid}_metrics.json"
+        if not path.is_file():
+            path = config.MODELS_DIR / f"ml3_{metric_name}_{sid}_metrics.json"
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        chosen = str(data.get("chosen_model", ""))
+        cand_new = data.get("candidates", {}).get(chosen, {}).get("newgen", {})
+        gate = data.get("gate", {})
+        interval = data.get("interval", {})
+        app_info = data.get("application", {})
+        out.append({
+            "metric": metric_name,
+            "snapshot_id": str(data.get("snapshot_id", sid)),
+            "chosen_model": chosen,
+            "n_train_all": int(data.get("n_train_all", 0)),
+            "gate_passed": bool(gate.get("passed", False)),
+            "gate_reasons": list(gate.get("reasons", [])),
+            "newgen_r2": cand_new.get("r2"),
+            "newgen_mae": cand_new.get("mae"),
+            "newgen_mape": cand_new.get("mape"),
+            "conformal_q": interval.get("conformal_q"),
+            "bootstrap_coverage_mean": interval.get("bootstrap_coverage_mean"),
+            "estimated_rows": int(app_info.get("estimated_rows", 0)),
+        })
+    return out
+
+
+def fair_price_gate_summary(snapshot_id: Optional[str] = None) -> list[dict[str, Any]]:
+    """Read saved Model A fair-price per-slot gate summaries without importing ML modules (24.2.9)."""
+    sid = snapshot_id if snapshot_id is not None else config.active_snapshot_id()
+    path = config.active_models_dir(sid) / f"price_model_{sid}_metrics.json"
+    if not path.is_file():
+        path = config.MODELS_DIR / f"price_model_{sid}_metrics.json"
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    slots_map = data.get("slots", {})
+    out: list[dict[str, Any]] = []
+    for slot_name in ("cpu", "gpu", "ram", "motherboard", "psu", "ssd", "cooler", "case", "hdd"):
+        info = slots_map.get(slot_name)
+        if not isinstance(info, dict):
+            continue
+        chosen = info.get("chosen_model")
+        cand = info.get("candidates", {}).get(chosen, {}) if chosen else {}
+        base = info.get("candidates", {}).get("median_baseline", {})
+        gate = info.get("gate", {})
+        interval = info.get("interval") or {}
+        out.append({
+            "slot": slot_name,
+            "snapshot_id": str(data.get("snapshot_id", sid)),
+            "skipped": bool(info.get("skipped", False)),
+            "skip_reason": info.get("skip_reason"),
+            "n_total": int(info.get("n_total", 0)),
+            "n_train": int(info.get("n_train", 0)),
+            "n_groups": int(info.get("n_groups", 0)),
+            "chosen_model": chosen,
+            "gate_passed": bool(gate.get("passed", False)),
+            "gate_reasons": list(gate.get("reasons", [])),
+            "baseline_mae": base.get("mae_mean"),
+            "mae_mean": cand.get("mae_mean"),
+            "mae_gain_pct": info.get("mae_gain_pct"),
+            "mape_mean": cand.get("mape_mean"),
+            "mape_sd": cand.get("mape_sd"),
+            "medape_mean": cand.get("medape_mean"),
+            "log_r2_mean": cand.get("log_r2_mean"),
+            "conformal_q": interval.get("conformal_q"),
+            "approx_half_width_pct": interval.get("approx_half_width_pct"),
+            "empirical_coverage_pct": interval.get("empirical_coverage_pct"),
+            "published_shop_rows": int(info.get("published_shop_rows", 0)),
+            "label_counts": dict(info.get("label_counts", {})),
+        })
+    return out
 
 
 def update_recommendation_build(

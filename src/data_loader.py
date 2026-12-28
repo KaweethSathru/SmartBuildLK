@@ -16,7 +16,7 @@ from typing import Any, Literal, Optional
 import pandas as pd
 
 from src import config
-from src.models import Metric, Part, ShopId, Slot
+from src.models import FairPrice, Metric, Part, ShopId, Slot
 
 # Spec column parsers by type (Section 22.2)
 _BOOL_SPEC_COLS: frozenset[str] = frozenset({
@@ -58,6 +58,7 @@ _LIST_SPEC_COLS: frozenset[str] = frozenset({
 _VALID_SHOPS: frozenset[str] = frozenset(config.SHOP_IDS)
 _VALID_SOURCES: frozenset[str] = frozenset(("real", "sample"))
 _VALID_SLOTS: frozenset[str] = frozenset(config.CATALOGUE_SLOT_COLUMNS)
+_VALID_PRICE_LABELS: frozenset[str] = frozenset(("good_deal", "fair", "overpriced"))
 
 
 def _clean_cell(value: Optional[str]) -> Optional[str]:
@@ -139,6 +140,9 @@ def _parse_metrics(row: dict[str, str], slot: str, part_id: str) -> dict[str, Me
         mtype = _clean_cell(row.get(f"{metric_name}_type"))
         pct = _parse_float(row.get(f"{metric_name}_pct"), f"{metric_name}_pct", part_id)
         tier = _parse_int(row.get(f"{metric_name}_tier"), f"{metric_name}_tier", part_id)
+        est_low = _parse_float(row.get(f"{metric_name}_est_low"), f"{metric_name}_est_low", part_id)
+        est_high = _parse_float(row.get(f"{metric_name}_est_high"), f"{metric_name}_est_high", part_id)
+        est_model = _clean_cell(row.get(f"{metric_name}_est_model"))
         if score is None:
             continue
         if key is None or mtype is None:
@@ -151,8 +155,35 @@ def _parse_metrics(row: dict[str, str], slot: str, part_id: str) -> dict[str, Me
             type=mtype,          # type: ignore[arg-type]
             percentile=pct,      # type: ignore[arg-type]  # None until reference-set step populates it
             tier=tier,           # type: ignore[arg-type]  # None until tier step populates it
+            est_low=est_low,
+            est_high=est_high,
+            est_model=est_model,
         )
     return metrics
+
+
+def _parse_fair_price(row: dict[str, str], part_id: str) -> Optional[FairPrice]:
+    """Build ``Part.fair_price`` from Model A catalogue columns (empty = ``None``, never 0)."""
+    fp_val = _parse_int(row.get("fair_price_lkr"), "fair_price_lkr", part_id)
+    if fp_val is None:
+        return None
+    low_val = _parse_int(row.get("fair_price_low_lkr"), "fair_price_low_lkr", part_id)
+    high_val = _parse_int(row.get("fair_price_high_lkr"), "fair_price_high_lkr", part_id)
+    gap_val = _parse_float(row.get("price_gap_pct"), "price_gap_pct", part_id)
+    label = _clean_cell(row.get("price_label"))
+    model_id = _clean_cell(row.get("price_model_id"))
+    if low_val is None or high_val is None or gap_val is None or label is None or model_id is None:
+        raise ValueError(f"{part_id}: incomplete fair_price columns")
+    if label not in _VALID_PRICE_LABELS:
+        raise ValueError(f"{part_id}: invalid price_label {label!r}")
+    return FairPrice(
+        fair_price_lkr=fp_val,
+        low_lkr=low_val,
+        high_lkr=high_val,
+        gap_pct=gap_val,
+        label=label,  # type: ignore[arg-type]
+        model_id=model_id,
+    )
 
 
 def load_catalogue_from_path(path: Path) -> list[Part]:
@@ -202,6 +233,7 @@ def load_catalogue_from_path(path: Path) -> list[Part]:
                 for col in config.CATALOGUE_SLOT_COLUMNS[slot]
             }
             metrics = _parse_metrics(row, slot, part_id)
+            fair_price = _parse_fair_price(row, part_id)
 
             parts.append(
                 Part(
@@ -215,6 +247,7 @@ def load_catalogue_from_path(path: Path) -> list[Part]:
                     specs=specs,
                     metrics=metrics,
                     reference_only=False,
+                    fair_price=fair_price,
                 )
             )
     return parts
@@ -226,7 +259,10 @@ def load_catalogue(shop: ShopId, source: Literal["real", "sample"]) -> list[Part
         raise ValueError(f"Unknown shop {shop!r}; expected one of {sorted(_VALID_SHOPS)}")
     if source not in _VALID_SOURCES:
         raise ValueError(f"Unknown source {source!r}; expected one of {sorted(_VALID_SOURCES)}")
-    path = config.CATALOGUE_FILES[source][shop]
+    if source == "real":
+        path = config.active_processed_dir() / f"catalogue_{shop}.csv"
+    else:
+        path = config.CATALOGUE_FILES[source][shop]
     parts = load_catalogue_from_path(path)
     for part in parts:
         if part.shop != shop:

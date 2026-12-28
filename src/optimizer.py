@@ -126,6 +126,8 @@ def _build_base_model(
     eligible: dict[str, list[Part]],
     slots: tuple[str, ...],
     enforce_budget: bool = True,
+    *,
+    disabled_rules: frozenset[str] = frozenset(),
 ) -> tuple[cp_model.CpModel, dict[str, list[cp_model.IntVar]], cp_model.LinearExpr]:
     """Create CP-SAT model with boolean part variables and hard rules R1-R13 (+ optional budget)."""
     model = cp_model.CpModel()
@@ -225,84 +227,87 @@ def _build_base_model(
 
     # R11: Platform balance — enforce board_class >= required_min_board_class(cpu)
     # whenever this shop stocks >=1 eligible compatible motherboard of class >= req_min for that CPU
-    avail_ddrs = {r.specs["ddr_generation"] for r in rams}
-    avail_ffs = {ff for c in cases for ff in _as_items(c.specs.get("supported_form_factors"))}
-    for ui, cpu in enumerate(cpus):
-        req_min = rules.required_min_board_class(cpu)
-        if req_min <= 1:
-            continue
-        cpu_sock = cpu.specs["socket"]
-        has_higher = any(
-            m.specs["socket"] == cpu_sock
-            and int(m.specs["board_class"]) >= req_min
-            and m.specs["memory_type"] in avail_ddrs
-            and m.specs["form_factor"] in avail_ffs
-            for m in mobos
-        )
-        if has_higher:
-            for mi, mobo in enumerate(mobos):
-                if mobo.specs["socket"] == cpu_sock and int(mobo.specs["board_class"]) < req_min:
-                    model.Add(x["cpu"][ui] + x["motherboard"][mi] <= 1)
+    if "R11" not in disabled_rules:
+        avail_ddrs = {r.specs["ddr_generation"] for r in rams}
+        avail_ffs = {ff for c in cases for ff in _as_items(c.specs.get("supported_form_factors"))}
+        for ui, cpu in enumerate(cpus):
+            req_min = rules.required_min_board_class(cpu)
+            if req_min <= 1:
+                continue
+            cpu_sock = cpu.specs["socket"]
+            has_higher = any(
+                m.specs["socket"] == cpu_sock
+                and int(m.specs["board_class"]) >= req_min
+                and m.specs["memory_type"] in avail_ddrs
+                and m.specs["form_factor"] in avail_ffs
+                for m in mobos
+            )
+            if has_higher:
+                for mi, mobo in enumerate(mobos):
+                    if mobo.specs["socket"] == cpu_sock and int(mobo.specs["board_class"]) < req_min:
+                        model.Add(x["cpu"][ui] + x["motherboard"][mi] <= 1)
 
     # R12: Thermal balance — enforce supported_power_w >= required_min_cooler_w(cpu)
     # whenever this shop stocks >=1 eligible compatible cooler meeting the requirement
-    max_case_cooler_h = max((float(c.specs["max_cooler_height_mm"]) for c in cases), default=None)
-    for ui, cpu in enumerate(cpus):
-        req_w = rules.required_min_cooler_w(cpu)
-        if req_w is None:
-            continue
-        cpu_sock = cpu.specs["socket"]
-        has_tower = any(
-            cpu_sock in _as_items(k.specs.get("supported_sockets"))
-            and not _is_r7_fail(k, cpu)
-            and int(k.specs["supported_power_w"]) >= req_w
-            and (max_case_cooler_h is None or float(k.specs["cooler_height_mm"]) <= max_case_cooler_h)
-            for k in coolers
-        )
-        if has_tower:
-            for ki, cooler in enumerate(coolers):
-                if int(cooler.specs["supported_power_w"]) < req_w:
-                    model.Add(x["cpu"][ui] + x["cooler"][ki] <= 1)
+    if "R12" not in disabled_rules:
+        max_case_cooler_h = max((float(c.specs["max_cooler_height_mm"]) for c in cases), default=None)
+        for ui, cpu in enumerate(cpus):
+            req_w = rules.required_min_cooler_w(cpu)
+            if req_w is None:
+                continue
+            cpu_sock = cpu.specs["socket"]
+            has_tower = any(
+                cpu_sock in _as_items(k.specs.get("supported_sockets"))
+                and not _is_r7_fail(k, cpu)
+                and int(k.specs["supported_power_w"]) >= req_w
+                and (max_case_cooler_h is None or float(k.specs["cooler_height_mm"]) <= max_case_cooler_h)
+                for k in coolers
+            )
+            if has_tower:
+                for ki, cooler in enumerate(coolers):
+                    if int(cooler.specs["supported_power_w"]) < req_w:
+                        model.Add(x["cpu"][ui] + x["cooler"][ki] <= 1)
 
     # R13: Chassis balance — enforce case_class >= 2 for High-tier CPUs, High-tier / >=250W GPUs,
     # and Class-3 / EATX motherboards whenever this shop stocks >=1 eligible compatible Class-2+ case
-    has_nvme = any(s.specs.get("storage_type") == "m2_nvme" for s in ssds)
-    min_cooler_h = min((float(k.specs["cooler_height_mm"]) for k in coolers), default=None)
-    c2_cases = [
-        c for c in cases
-        if int(c.specs["case_class"]) >= 2
-        and (has_nvme or (c.specs.get("drive_bays_2_5") is not None and int(c.specs["drive_bays_2_5"]) >= 1))
-        and (min_cooler_h is None or float(c.specs["max_cooler_height_mm"]) >= min_cooler_h)
-    ]
-    c1_case_indices = [ci for ci, c in enumerate(cases) if int(c.specs["case_class"]) < 2]
-    if c2_cases and c1_case_indices:
-        for ui, cpu in enumerate(cpus):
-            if rules.required_min_case_class(cpu=cpu) < 2:
-                continue
-            cpu_ffs = {m.specs["form_factor"] for m in mobos if m.specs["socket"] == cpu.specs["socket"]}
-            has_c2 = (
-                any(bool(cpu_ffs & set(_as_items(c.specs.get("supported_form_factors")))) for c in c2_cases)
-                if cpu_ffs
-                else True
-            )
-            if has_c2:
-                for ci in c1_case_indices:
-                    model.Add(x["cpu"][ui] + x["case"][ci] <= 1)
-        if "gpu" in slots:
-            for gi, gpu in enumerate(eligible["gpu"]):
-                if rules.required_min_case_class(gpu=gpu) < 2:
+    if "R13" not in disabled_rules:
+        has_nvme = any(s.specs.get("storage_type") == "m2_nvme" for s in ssds)
+        min_cooler_h = min((float(k.specs["cooler_height_mm"]) for k in coolers), default=None)
+        c2_cases = [
+            c for c in cases
+            if int(c.specs["case_class"]) >= 2
+            and (has_nvme or (c.specs.get("drive_bays_2_5") is not None and int(c.specs["drive_bays_2_5"]) >= 1))
+            and (min_cooler_h is None or float(c.specs["max_cooler_height_mm"]) >= min_cooler_h)
+        ]
+        c1_case_indices = [ci for ci, c in enumerate(cases) if int(c.specs["case_class"]) < 2]
+        if c2_cases and c1_case_indices:
+            for ui, cpu in enumerate(cpus):
+                if rules.required_min_case_class(cpu=cpu) < 2:
                     continue
-                g_len = float(gpu.specs["length_mm"])
-                if any(g_len <= float(c.specs["max_gpu_length_mm"]) for c in c2_cases):
+                cpu_ffs = {m.specs["form_factor"] for m in mobos if m.specs["socket"] == cpu.specs["socket"]}
+                has_c2 = (
+                    any(bool(cpu_ffs & set(_as_items(c.specs.get("supported_form_factors")))) for c in c2_cases)
+                    if cpu_ffs
+                    else True
+                )
+                if has_c2:
                     for ci in c1_case_indices:
-                        model.Add(x["gpu"][gi] + x["case"][ci] <= 1)
-        for mi, mobo in enumerate(mobos):
-            if rules.required_min_case_class(motherboard=mobo) < 2:
-                continue
-            m_ff = mobo.specs["form_factor"]
-            if any(m_ff in _as_items(c.specs.get("supported_form_factors")) for c in c2_cases):
-                for ci in c1_case_indices:
-                    model.Add(x["motherboard"][mi] + x["case"][ci] <= 1)
+                        model.Add(x["cpu"][ui] + x["case"][ci] <= 1)
+            if "gpu" in slots:
+                for gi, gpu in enumerate(eligible["gpu"]):
+                    if rules.required_min_case_class(gpu=gpu) < 2:
+                        continue
+                    g_len = float(gpu.specs["length_mm"])
+                    if any(g_len <= float(c.specs["max_gpu_length_mm"]) for c in c2_cases):
+                        for ci in c1_case_indices:
+                            model.Add(x["gpu"][gi] + x["case"][ci] <= 1)
+            for mi, mobo in enumerate(mobos):
+                if rules.required_min_case_class(motherboard=mobo) < 2:
+                    continue
+                m_ff = mobo.specs["form_factor"]
+                if any(m_ff in _as_items(c.specs.get("supported_form_factors")) for c in c2_cases):
+                    for ci in c1_case_indices:
+                        model.Add(x["motherboard"][mi] + x["case"][ci] <= 1)
 
     return model, x, total_price
 
@@ -546,6 +551,19 @@ def _add_suitability_and_secondary(
                 penalty_terms.append(-config.EDIT_PENALTY * (1 - x[slot][idx]))
             else:
                 penalty_terms.append(-config.EDIT_PENALTY)
+
+    # Model A fair-price soft penalty (v3.6 Section 24.2.8: off by default; best_value only)
+    if (
+        config.FAIR_PRICE_IN_OPTIMIZER
+        and req.style == "best_value"
+        and config.FAIR_PRICE_PENALTY_BEST_VALUE > 0
+    ):
+        fp_pen = int(config.FAIR_PRICE_PENALTY_BEST_VALUE)
+        for slot in slots:
+            for i, part in enumerate(eligible[slot]):
+                if part.fair_price is not None and part.fair_price.label == "overpriced":
+                    penalty_terms.append(-fp_pen * x[slot][i])
+
     penalty_term = sum(penalty_terms) if penalty_terms else 0
 
     return suitability_int, cooling_term, board_term, case_term, penalty_term
@@ -626,6 +644,7 @@ def _solve_once(
     max_deterministic_time: float,
     suitability_floor_int: Optional[int] = None,
     override_style: Optional[str] = None,
+    disabled_rules: frozenset[str] = frozenset(),
 ) -> Optional[tuple[str, Build, int]]:
     """Run Stage 1 (maximise objective) + Stage 2 (tie-break: minimise total price)."""
     if any(len(eligible[s]) == 0 for s in slots):
@@ -638,7 +657,9 @@ def _solve_once(
         ssd_size_gb=req.ssd_size_gb, hdd_size_gb=req.hdd_size_gb, style=style,  # type: ignore[arg-type]
     )
 
-    model, x, total_price = _build_base_model(eff_req, eligible, slots, enforce_budget=True)
+    model, x, total_price = _build_base_model(
+        eff_req, eligible, slots, enforce_budget=True, disabled_rules=disabled_rules,
+    )
     suitability_int, cooling_term, board_term, case_term, penalty_term = _add_suitability_and_secondary(
         model, x, eligible, slots, eff_req, locks, edited,
     )
@@ -793,6 +814,7 @@ def solve(
     edited: dict[str, Part] | None = None,
     *,
     max_deterministic_time: float = config.SOLVE_MAX_DETERMINISTIC_TIME,
+    disabled_rules: frozenset[str] = frozenset(),
 ) -> SolveResult:
     """Solve single-shop PC build optimisation with preference relaxation, styles, locks, and auto-fix."""
     shop = _infer_shop(catalogue)
@@ -844,6 +866,7 @@ def solve(
                     req, elig_step, slots, shop, locks, edited,
                     max_deterministic_time=max_deterministic_time,
                     override_style="best_performance",
+                    disabled_rules=disabled_rules,
                 )
                 if bp is None:
                     continue
@@ -854,6 +877,7 @@ def solve(
                     max_deterministic_time=max_deterministic_time,
                     suitability_floor_int=floor_int,
                     override_style="best_value",
+                    disabled_rules=disabled_rules,
                 )
                 if bv is None:
                     continue
@@ -865,6 +889,7 @@ def solve(
                 res = _solve_once(
                     req, elig_step, slots, shop, locks, edited,
                     max_deterministic_time=max_deterministic_time,
+                    disabled_rules=disabled_rules,
                 )
                 if res is None:
                     continue

@@ -134,17 +134,27 @@ def test_adding_old_dataset_only_parts_does_not_change_reference_set_or_percenti
 
 
 def test_real_preview_reference_set_counts_and_saved_artifacts() -> None:
-    real_a = data_loader.load_catalogue("shop_a", "real")
-    real_b = data_loader.load_catalogue("shop_b", "real")
+    # Frozen Snapshot-1 baseline counts
+    s1_dir = config.active_processed_dir(config.DEFAULT_SNAPSHOT_ID)
+    real_a = data_loader.load_catalogue_from_path(s1_dir / "catalogue_shop_a.csv")
+    real_b = data_loader.load_catalogue_from_path(s1_dir / "catalogue_shop_b.csv")
     ref_real = reference_set.build_reference_set(real_a, real_b)
 
     counts = ref_real.groupby("metric").size().to_dict()
     assert counts == {
         "cpu_gaming": 39,
-        "cpu_mt": 34,     # 36 matched CPUs collapse to 34 distinct Blender keys (14400/14400F, 225/225F)
+        "cpu_mt": 39,     # 34 distinct Blender measured keys + 5 unique ML-3 est: keys (8500G & PRO 8600G share 1)
         "gpu_gaming": 16,
         "gpu_compute": 16,
     }
+    # Active snapshot reference set also builds cleanly
+    live_ref = reference_set.build_reference_set(
+        data_loader.load_catalogue("shop_a", "real"),
+        data_loader.load_catalogue("shop_b", "real"),
+    )
+    live_counts = live_ref.groupby("metric").size().to_dict()
+    assert live_counts["cpu_gaming"] >= 39 and live_counts["cpu_mt"] >= 39
+    assert live_counts["gpu_gaming"] >= 16 and live_counts["gpu_compute"] >= 16
     # Mixed-VRAM chips must have empty vram_gb in the real preview
     gpu_g = ref_real[ref_real["metric"] == "gpu_gaming"].set_index("benchmark_key")
     assert pd.isna(gpu_g.loc["GeForce RTX 3050", "vram_gb"])
@@ -153,7 +163,7 @@ def test_real_preview_reference_set_counts_and_saved_artifacts() -> None:
     assert config.MARKET_REFERENCE_SET_FILE.is_file()
     saved = pd.read_csv(config.MARKET_REFERENCE_SET_FILE)
     assert tuple(saved.columns) == config.MARKET_REFERENCE_SET_COLUMNS
-    expected_len = 105 if config.DATA_SOURCE == "real" else 92
+    expected_len = 110 if config.DATA_SOURCE == "real" else 92
     assert len(saved) == expected_len
     assert (config.INTERIM_DIR / "market_reference_set_real_preview.csv").is_file()
     assert (config.PROJECT_ROOT / "notebooks" / "03_exploratory_analysis.ipynb").is_file()

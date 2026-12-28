@@ -1,5 +1,6 @@
-# Raw datasets and shop price lists: never commit (Section 19)
+# Raw datasets and shop price lists: never commit (Section 19 & 25.3)
 data/raw/
+data/snapshots/*/raw/
 
 # Python
 __pycache__/

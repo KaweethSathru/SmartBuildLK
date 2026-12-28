@@ -26,19 +26,29 @@ def client():
 # 1. Health, Metadata & Static Assets
 # ---------------------------------------------------------------------------
 def test_health_endpoint_real_shops(client: TestClient) -> None:
+    from src import data_loader, manual_builder
+
+    cats_live = {
+        "shop_a": data_loader.load_catalogue("shop_a", "real"),
+        "shop_b": data_loader.load_catalogue("shop_b", "real"),
+    }
+    unified_live = manual_builder.build_unified_catalogue(cats_live)
+    expected_unified = sum(len(v) for v in unified_live.values())
+
     resp = client.get("/api/health")
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
     assert body["data_source"] == "real"
+    assert body["snapshot_id"] == config.active_snapshot_id()
     assert body["shop_display_names"] == {
         "shop_a": "Gamestreet",
         "shop_b": "MSK Computers",
     }
-    assert body["catalogue_counts"]["shop_a"] == 287
-    assert body["catalogue_counts"]["shop_b"] == 289
-    assert body["catalogue_counts"]["unified_unique"] == 307
-    assert body["image_coverage"]["total"] == 307
+    assert body["catalogue_counts"]["shop_a"] == len(cats_live["shop_a"])
+    assert body["catalogue_counts"]["shop_b"] == len(cats_live["shop_b"])
+    assert body["catalogue_counts"]["unified_unique"] == expected_unified
+    assert body["image_coverage"]["total"] == expected_unified
 
 
 def test_meta_options_endpoint(client: TestClient) -> None:
@@ -208,11 +218,25 @@ def test_auto_build_full_lifecycle(client: TestClient) -> None:
 # 3. Manual Build (307-SKU Unified Catalogue, Live Evaluate, Compare & Override)
 # ---------------------------------------------------------------------------
 def test_manual_catalogue_evaluate_and_compare_real(client: TestClient) -> None:
+    from src import data_loader, manual_builder
+
+    cats_live = {
+        "shop_a": data_loader.load_catalogue("shop_a", "real"),
+        "shop_b": data_loader.load_catalogue("shop_b", "real"),
+    }
+    unified_live = manual_builder.build_unified_catalogue(cats_live)
+    all_live = [opt for opts in unified_live.values() for opt in opts]
+    expected_counts = {
+        "both": sum(1 for o in all_live if o.availability == "both"),
+        "shop_a": sum(1 for o in all_live if o.availability == "shop_a"),
+        "shop_b": sum(1 for o in all_live if o.availability == "shop_b"),
+    }
+
     cat_resp = client.get("/api/manual/catalogue")
     assert cat_resp.status_code == 200
     cat = cat_resp.json()
-    assert cat["total_unique_skus"] == 307
-    assert cat["availability_counts"] == {"both": 269, "shop_a": 18, "shop_b": 20}
+    assert cat["total_unique_skus"] == len(all_live)
+    assert cat["availability_counts"] == expected_counts
     assert cat["slot_order"] == ["cpu", "motherboard", "ram", "cooler", "gpu", "ssd", "hdd", "psu", "case"]
 
     # Find shop-exclusive parts on real data:
@@ -321,19 +345,31 @@ def test_manual_catalogue_evaluate_and_compare_real(client: TestClient) -> None:
 # 4. Analytics (Pareto Frontier, Budget Sensitivity & Shop Prices)
 # ---------------------------------------------------------------------------
 def test_analytics_endpoints_real(client: TestClient) -> None:
+    from src import data_loader, prices
+
+    cat_a = data_loader.load_catalogue("shop_a", "real")
+    cat_b = data_loader.load_catalogue("shop_b", "real")
+    pooled = [p for p in (*cat_a, *cat_b) if not p.reference_only]
+    exp_cpu_n = len({prices.normalize_product_name(p.name) for p in pooled if p.slot == "cpu" and p.price_lkr > 0 and "cpu_gaming" in p.metrics})
+    exp_gpu_n = len({prices.normalize_product_name(p.name) for p in pooled if p.slot == "gpu" and p.price_lkr > 0 and "gpu_gaming" in p.metrics})
+    exp_paired_n = len(
+        {(p.slot, prices.normalize_product_name(p.name)) for p in cat_a if not p.reference_only}
+        & {(p.slot, prices.normalize_product_name(p.name)) for p in cat_b if not p.reference_only}
+    )
+
     # Pareto CPU gaming
     p_cpu = client.get("/api/analytics/pareto", params={"metric": "cpu_gaming"})
     assert p_cpu.status_code == 200
     d_cpu = p_cpu.json()
     assert d_cpu["metric"] == "cpu_gaming"
     assert d_cpu["category"] == "cpu"
-    assert d_cpu["count"] == 39
+    assert d_cpu["count"] == exp_cpu_n
     assert any(r["is_pareto"] for r in d_cpu["rows"])
 
     # Pareto GPU gaming
     p_gpu = client.get("/api/analytics/pareto", params={"metric": "gpu_gaming"})
     assert p_gpu.status_code == 200
-    assert p_gpu.json()["count"] == 33
+    assert p_gpu.json()["count"] == exp_gpu_n
 
     # Invalid metric -> 400
     p_bad = client.get("/api/analytics/pareto", params={"metric": "nonexistent_metric"})
@@ -359,13 +395,13 @@ def test_analytics_endpoints_real(client: TestClient) -> None:
     assert s_data["sweet_spot"] is not None
     assert "budget_lkr" in s_data["sweet_spot"]
 
-    # Shop prices comparison (269 paired real SKUs)
+    # Shop prices comparison (paired active real SKUs)
     sp = client.get("/api/analytics/shop-prices")
     assert sp.status_code == 200
     sp_data = sp.json()
     assert sp_data["shop_a_display"] == "Gamestreet"
     assert sp_data["shop_b_display"] == "MSK Computers"
-    assert sp_data["count"] == 269
+    assert sp_data["count"] == exp_paired_n
 
 
 # ---------------------------------------------------------------------------
@@ -450,6 +486,13 @@ def test_api_modules_have_zero_forbidden_imports_or_business_rules() -> None:
         "reference_set",
         "matching",
         "ml3_regression",
+        "ml3_apply",
+        "price_model",
+        "match_model",
+        "weight_learning",
+        "expert_study",
+        "refresh_pipeline",
+        "evaluation",
     }
     forbidden_fn_names = {
         "check_build",

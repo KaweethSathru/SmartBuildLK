@@ -25,6 +25,21 @@ class Metric:
     type: Literal["measured", "modelled", "estimated", "proxy"]
     percentile: float                 # 0-100 within that metric's market reference set
     tier: int                         # 0 = lowest
+    est_low: Optional[float] = None   # v3.6 ML-3 split-conformal lower bound (None unless estimated)
+    est_high: Optional[float] = None  # v3.6 ML-3 split-conformal upper bound (None unless estimated)
+    est_model: Optional[str] = None   # v3.6 ML-3 model family name (None unless estimated)
+
+
+@dataclass(frozen=True)
+class FairPrice:
+    """Out-of-fold hedonic fair-price estimate for one shop part (v3.6 Section 24.2 & 28.3)."""
+
+    fair_price_lkr: int
+    low_lkr: int
+    high_lkr: int
+    gap_pct: float
+    label: Literal["good_deal", "fair", "overpriced"]
+    model_id: str
 
 
 @dataclass(frozen=True)
@@ -41,6 +56,7 @@ class Part:
     specs: Mapping[str, Any]          # keys exactly as in 22.2; unknown = None (never 0, "", -1)
     metrics: Mapping[str, Metric] = field(default_factory=dict)   # key = metric name (22.4 METRICS); cpu and gpu parts only
     reference_only: bool = False          # True = in reference set but not purchasable
+    fair_price: Optional[FairPrice] = None  # v3.6 Model A OOF fair price (None if slot gate failed)
 
 
 @dataclass(frozen=True)

@@ -126,7 +126,9 @@ def test_section_23_3_coverage_reproduced(unique_real: pd.DataFrame) -> None:
     assert (cpu["boxed_cooler_included"].isin(["true", "false"])).all()
     assert (cpu["integrated_graphics"].isin(["true", "false"])).all()
     assert (cpu["cpu_gaming_score"] != "").sum() == 39
-    assert (cpu["cpu_mt_score"] != "").sum() == 36  # 31 exact + 5 approved Intel F/KF siblings
+    assert (cpu["cpu_mt_type"] == "measured").sum() == 36  # 31 exact + 5 approved Intel F/KF siblings
+    assert (cpu["cpu_mt_type"] == "estimated").sum() == 6  # Step 15 ML-3 live estimates
+    assert (cpu["cpu_mt_score"] != "").sum() == 42
 
     gpu = u[u["slot"] == "gpu"]
     assert len(gpu) == 33
@@ -179,13 +181,16 @@ def test_processed_catalogue_schema_and_load_real(shop: str, path: Path, expecte
     has_any_metric = df[[f"{m}_score" for m in config.METRICS]].ne("").any(axis=1)
     assert (df.loc[has_any_metric, "tier_method"] == config.TIER_METHOD).all()
 
-    # load_catalogue("real") parses cleanly with verified typed specs and populated metrics
-    parts = data_loader.load_catalogue(shop, "real")  # type: ignore[arg-type]
+    # Frozen Step 3 CSV parses cleanly, AND live active snapshot loads cleanly via load_catalogue("real")
+    parts = data_loader.load_catalogue_from_path(path)
     assert len(parts) == expected_rows
-    assert all(isinstance(p, Part) and p.shop == shop for p in parts)
-    assert all(isinstance(p.specs["processor_power_w"], int) and p.specs["processor_power_w"] > 0 for p in parts if p.slot == "cpu")
-    assert all(isinstance(p.specs["length_mm"], float) and isinstance(p.specs["board_power_w"], int) for p in parts if p.slot == "gpu")
-    assert all(isinstance(p.specs["drive_bays_3_5"], int) and isinstance(p.specs["drive_bays_2_5"], int) for p in parts if p.slot == "case")
+    live_parts = data_loader.load_catalogue(shop, "real")  # type: ignore[arg-type]
+    assert len(live_parts) >= 250
+    for subset in (parts, live_parts):
+        assert all(isinstance(p, Part) and p.shop == shop for p in subset)
+        assert all(isinstance(p.specs["processor_power_w"], int) and p.specs["processor_power_w"] > 0 for p in subset if p.slot == "cpu")
+        assert all(isinstance(p.specs["length_mm"], float) and isinstance(p.specs["board_power_w"], int) for p in subset if p.slot == "gpu")
+        assert all(isinstance(p.specs["drive_bays_3_5"], int) and isinstance(p.specs["drive_bays_2_5"], int) for p in subset if p.slot == "case")
 
 
 def test_step3_artifacts_and_price_comparison() -> None:
@@ -195,7 +200,7 @@ def test_step3_artifacts_and_price_comparison() -> None:
     assert (config.PROCESSED_DIR / "data_dictionary.md").is_file()
     assert (config.PROJECT_ROOT / "notebooks" / "02_cleaning_and_matching.ipynb").is_file()
 
-    # Manual-entry files (Section 23.7 priority order, exact row counts, 100% verified)
+    # Manual-entry files (Section 23.7 priority order; >= baseline rows as later snapshots append verified SKUs)
     tpl_expected = {
         "01_cpus_manual_entry.csv": 42,
         "02_motherboards_manual_entry.csv": 25,
@@ -206,10 +211,11 @@ def test_step3_artifacts_and_price_comparison() -> None:
         p = config.MANUAL_ENTRY_DIR / fname
         assert p.is_file(), fname
         df_t = pd.read_csv(p, dtype=str).fillna("")
-        assert len(df_t) == n_rows, f"{fname}: got {len(df_t)}, expected {n_rows}"
+        assert len(df_t) >= n_rows, f"{fname}: got {len(df_t)}, expected >= {n_rows}"
         assert {"part_id", "shops", "product_name", "source_url", "date_verified"} <= set(df_t.columns)
         assert (df_t["source_url"] != "").all(), f"{fname} missing source_url"
-        assert (df_t["date_verified"] == "2026-12-03").all(), f"{fname} missing date_verified"
+        assert df_t["date_verified"].str.match(r"^\d{4}-\d{2}-\d{2}$").all(), f"{fname} invalid date_verified"
+        assert (df_t.iloc[:n_rows]["date_verified"] == "2026-12-03").all(), f"{fname} altered baseline date_verified"
 
     # Price comparison reproduces Section 23.4
     pc = pd.read_csv(config.INTERIM_DIR / "shop_price_comparison.csv")

@@ -46,3 +46,10 @@ def test_evaluation_notebook_executed_cleanly_and_figures_exist() -> None:
 
     assert (config.REPORTS_DIR / "fig_08_eval_budget_suitability.png").is_file()
     assert (config.REPORTS_DIR / "fig_09_eval_storage_and_runtime.png").is_file()
+    assert (config.REPORTS_DIR / "fig_13_weight_sensitivity.png").is_file()
+    assert (config.REPORTS_DIR / "fig_14_ablation_study.png").is_file()
+
+    # Verify Section 26.6 ML-4 reframing (no circular 'Deterministic rules.py + CP-SAT' FPR comparison row)
+    nb_text = nb_path.read_text(encoding="utf-8")
+    assert "Deterministic rules.py + CP-SAT (SmartBuildLK)" not in nb_text
+    assert "by construction" in nb_text

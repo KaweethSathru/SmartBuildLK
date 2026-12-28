@@ -9,10 +9,11 @@ Public API (Section 22.3):
 """
 from __future__ import annotations
 
-from typing import Optional
+import json
+from typing import Any, Optional
 
 from src import config, rules, scoring
-from src.models import Build, Recommendation, Request, RuleResult, ShopId
+from src.models import Build, Part, Recommendation, Request, RuleResult, ShopId
 
 
 def platform_balance_note(
@@ -214,6 +215,75 @@ def _metric_type_badge(mtype: str) -> str:
     if mtype == "modelled":
         return " [modelled score]"
     return ""
+
+
+def _ml3_training_count(metric_name: str, snapshot_id: Optional[str] = None) -> Optional[int]:
+    """Read ``n_train_all`` from saved ML-3 metrics JSON without importing any ML module."""
+    sid = snapshot_id if snapshot_id is not None else config.active_snapshot_id()
+    path = config.active_models_dir(sid) / f"ml3_{metric_name}_{sid}_metrics.json"
+    if not path.is_file():
+        path = config.MODELS_DIR / f"ml3_{metric_name}_{sid}_metrics.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        val = data.get("n_train_all")
+        return int(val) if val is not None else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def fair_price_disclaimer(price_date: str) -> str:
+    """Mandatory Model A fair-price disclaimer (v3.6 Section 24.2.9)."""
+    date_txt = price_date.strip() if price_date and price_date.strip() else "unknown date"
+    return (
+        f"Expected prices are estimated from these two shops' own listings on {date_txt}; "
+        "they are not market prices."
+    )
+
+
+def _fair_price_sentence(part: Part) -> Optional[str]:
+    """Section 24.2.9 plain-language fair-price sentence for a part in a passing slot."""
+    fp = part.fair_price
+    if fp is None:
+        return None
+    low_s = f"LKR {int(fp.low_lkr):,}"
+    high_s = f"LKR {int(fp.high_lkr):,}"
+    if abs(float(fp.gap_pct)) < 0.05:
+        return (
+            f"The {part.name} costs LKR {int(part.price_lkr):,}, which matches the expected price "
+            f"for its specs ({low_s}\u2013{high_s})."
+        )
+    direction = "below" if float(fp.gap_pct) < 0 else "above"
+    return (
+        f"The {part.name} costs LKR {int(part.price_lkr):,}, which is {abs(float(fp.gap_pct)):.1f}% "
+        f"{direction} the expected price for its specs ({low_s}\u2013{high_s})."
+    )
+
+
+def _estimated_metric_sentence(part: Part, metric_name: str, m: Any) -> str:
+    """Section 24.1.10 plain-language sentence for an ML-estimated benchmark score."""
+    if metric_name == "cpu_mt":
+        score_desc = "multi-core render score"
+        entity = "processors"
+    elif metric_name == "gpu_compute":
+        score_desc = "GPU compute score"
+        entity = "graphics cards"
+    else:
+        score_desc = _metric_plain_name(metric_name)
+        entity = "parts"
+
+    score_str = f"{float(m.score):.1f}"
+    range_clause = ""
+    if m.est_low is not None and m.est_high is not None:
+        range_clause = f" (likely range {float(m.est_low):.1f}\u2013{float(m.est_high):.1f})"
+    model_str = m.est_model or "regression"
+    n_train = _ml3_training_count(metric_name)
+    train_clause = f" trained on {n_train} {entity}" if n_train is not None else ""
+    return (
+        f"The {part.name} has no published {score_desc}, so we estimated it at "
+        f"{score_str}{range_clause} with a {model_str} model{train_clause}."
+    )
 
 
 def explain(rec: Recommendation) -> list[str]:
@@ -457,6 +527,34 @@ def explain(rec: Recommendation) -> list[str]:
             f"For {use_lbl} the processors are compared by a {_metric_plain_name(cpu_m_name)}"
             f"{cpu_badge}{contrast}{gpu_clause}."
         )
+
+    # 6b. Section 24.1.10 ML-3 estimated score disclosures for any estimated part in the build
+    seen_est: set[tuple[str, str]] = set()
+    for slot_key in ("cpu", "gpu"):
+        p_obj = build.parts.get(slot_key)
+        if p_obj is None:
+            continue
+        for m_name, m_obj in p_obj.metrics.items():
+            if m_obj.type == "estimated" and (p_obj.part_id, m_name) not in seen_est:
+                seen_est.add((p_obj.part_id, m_name))
+                lines.append(_estimated_metric_sentence(p_obj, m_name, m_obj))
+
+    # 6c. Section 24.2.9 Model A fair-price notes for passing-slot parts + mandatory disclaimer
+    fp_lines: list[str] = []
+    for slot_key in ("cpu", "gpu", "ram", "motherboard", "cooler", "ssd", "hdd", "psu", "case"):
+        p_obj = build.parts.get(slot_key)
+        if p_obj is None or (slot_key == "hdd" and build.storage_mode != "ssd_hdd"):
+            continue
+        sent = _fair_price_sentence(p_obj)
+        if sent is not None:
+            fp_lines.append(sent)
+    if fp_lines:
+        lines.extend(fp_lines)
+        pdate = rec.price_dates.get(chosen_shop, "") or next(
+            (p.price_date for p in build.parts.values() if p.price_date),
+            "unknown date",
+        )
+        lines.append(fair_price_disclaimer(pdate))
 
     # 7. Saturation explanation (for uses with target_pct < 100 when chosen part meets/exceeds target)
     for use in req.uses:

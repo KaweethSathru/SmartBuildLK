@@ -70,6 +70,29 @@ EXPECTED_DEFAULTS = {
     "TEST_SOLVE_MAX_DETERMINISTIC_TIME": 5,
     "VALUE_OUTLIER_Z_THRESHOLD": 1.0,
     "SENSITIVITY_CURVE_DEFAULT_POINTS": 9,
+    "ML3_NEWGEN_YEAR": 2024,
+    "ML3_MIN_NEWGEN_R2": 0.60,
+    "ML3_MAX_NEWGEN_MAPE": 25.0,
+    "ML3_INTERVAL_COVERAGE": 0.80,
+    "ML3_ESTIMATES_IN_REFERENCE_SET": True,
+    "PRICE_MODEL_MIN_ROWS": 20,
+    "PRICE_MODEL_CV_REPEATS": 5,
+    "PRICE_MODEL_MAX_MAPE": 15.0,
+    "PRICE_MODEL_MIN_GAIN_PCT": 20,
+    "PRICE_MODEL_INTERVAL_COVERAGE": 0.80,
+    "FAIR_PRICE_ROUNDING_LKR": 500,
+    "FAIR_PRICE_IN_OPTIMIZER": False,
+    "FAIR_PRICE_PENALTY_BEST_VALUE": 10,
+    "MATCH_CANDIDATES_K": 10,
+    "MATCH_TARGET_PRECISION": 0.98,
+    "MATCH_REJECT_P": 0.20,
+    "MATCH_MARGIN_P": 0.20,
+    "MATCH_AUDIT_SAMPLE_N": 60,
+    "MANUAL_ENTRY_AUDIT_FRACTION": 0.20,
+    "SECOND_SNAPSHOT_MIN_DAYS": 21,
+    "SNAPSHOT_KEEP": 10,
+    "REFRESH_PRICE_JUMP_FLAG_PCT": 30,
+    "ADMIN_MAX_UPLOAD_MB": 10,
     "DATA_SOURCE": "real",
 }
 
@@ -128,11 +151,52 @@ def test_catalogue_columns_cover_section_22_2() -> None:
     assert len(cols) == len(set(cols))
     assert cols[:16] == config.CATALOGUE_COMMON_COLUMNS
     for m in config.METRICS:
-        for s in ("key", "score", "type", "pct", "tier"):
+        for s in ("key", "score", "type", "pct", "tier", "est_low", "est_high", "est_model", "est_snapshot"):
             assert f"{m}_{s}" in cols
+    assert "snapshot_id" in cols
     assert "tier_method" in cols
     for slot_cols in config.CATALOGUE_SLOT_COLUMNS.values():
         assert set(slot_cols) <= set(cols)
+
+
+def test_refresh_benchmark_requests_match_section_25_8() -> None:
+    reqs = config.REFRESH_BENCHMARK_REQUESTS
+    assert len(reqs) == 12
+    pairs = {(tuple(r["uses"]), r["resolution"], r["budget_multiplier"]) for r in reqs}
+    expected = {
+        (("gaming",), "1080p", 1.5),
+        (("gaming",), "1080p", 3.0),
+        (("gaming",), "1440p", 1.5),
+        (("gaming",), "1440p", 3.0),
+        (("video_editing",), None, 1.5),
+        (("video_editing",), None, 3.0),
+        (("programming",), None, 1.5),
+        (("programming",), None, 3.0),
+        (("office",), None, 1.5),
+        (("office",), None, 3.0),
+        (("general",), None, 1.5),
+        (("general",), None, 3.0),
+    }
+    assert pairs == expected
+    for r in reqs:
+        assert r["storage_mode"] == "ssd_only"
+        assert r["style"] == "best_performance"
+
+
+def test_snapshot_paths_and_active_helpers() -> None:
+    import json
+
+    assert config.SNAPSHOTS_DIR == config.DATA_DIR / "snapshots"
+    assert config.ACTIVE_SNAPSHOT_FILE == config.SNAPSHOTS_DIR / "active.json"
+    active_sid = config.active_snapshot_id()
+    if config.ACTIVE_SNAPSHOT_FILE.is_file():
+        payload = json.loads(config.ACTIVE_SNAPSHOT_FILE.read_text(encoding="utf-8"))
+        assert active_sid == payload["snapshot_id"]
+    else:
+        assert active_sid == config.DEFAULT_SNAPSHOT_ID
+    assert (config.SNAPSHOTS_DIR / active_sid / "processed").is_dir()
+    assert config.active_processed_dir().is_dir()
+    assert config.active_models_dir().is_dir()
 
 
 def test_app_header_says_synthetic_data_for_sample() -> None:

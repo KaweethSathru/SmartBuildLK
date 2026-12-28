@@ -674,6 +674,7 @@ def build_shop_catalogue(
     bench: Optional[dict[str, Any]] = None,
     out_path: Optional[Path] = None,
     manual_overrides: Optional[dict[tuple[str, str], dict[str, Any]]] = None,
+    snapshot_id: Optional[str] = None,
 ) -> pd.DataFrame:
     """Build one shop's catalogue with exact Section 22.2 columns and save to CSV."""
     if raw_df is None:
@@ -696,6 +697,7 @@ def build_shop_catalogue(
         price_date = prices.normalize_price_date(r["Price date"])
 
         row: dict[str, Any] = {col: None for col in config.CATALOGUE_COLUMNS}
+        row["snapshot_id"] = snapshot_id if snapshot_id is not None else config.DEFAULT_SNAPSHOT_ID
 
         if cat == "Storage":
             st = parse_storage(name)
@@ -956,6 +958,135 @@ def generate_manual_entry_templates(
     written["cases"] = path4
 
     return written
+
+
+def blocking_query_text(name: str, slot: str, task: str = "B1") -> str:
+    """Clean query string for RapidFuzz blocking (reuses Step 3 model cleaners for B2)."""
+    if task == "B2":
+        if slot == "cpu":
+            return prices.normalize_product_name(extract_cpu_model_name(name))
+        if slot == "gpu":
+            gp = parse_gpu(name)
+            if gp.get("gpu_model"):
+                return prices.normalize_product_name(gp["gpu_model"])
+    return prices.normalize_product_name(name)
+
+
+def rank_blocking_candidates(
+    query_name: str,
+    query_brand: str,
+    slot: str,
+    records: list[dict[str, Any]],
+    *,
+    task: str = "B1",
+    k: int = config.MATCH_CANDIDATES_K,
+) -> list[dict[str, Any]]:
+    """Deterministic RapidFuzz top-K candidate blocking (Section 24.3.2).
+
+    Filters to the same ``slot`` and (except B2 GPUs) the same ``brand`` when available,
+    then keeps the top ``k`` candidates by ``token_set_ratio`` on normalised names.
+    """
+    slot_pool = [r for r in records if str(r.get("slot", "")).strip().lower() == slot.lower()]
+    if not slot_pool:
+        return []
+
+    q_brand = (query_brand or "").strip().lower()
+    skip_brand = (task == "B2" and slot.lower() == "gpu")
+    if not skip_brand and q_brand:
+        brand_pool = [
+            r for r in slot_pool
+            if (r.get("brand") or "").strip().lower() == q_brand
+        ]
+        cand_pool = brand_pool if brand_pool else slot_pool
+    else:
+        cand_pool = slot_pool
+
+    q_text = blocking_query_text(query_name, slot, task=task)
+    scored: list[tuple[float, float, str, str, int]] = []
+    for idx, rec in enumerate(cand_pool):
+        c_norm = prices.normalize_product_name(str(rec.get("name", "")))
+        ts = float(fuzz.token_set_ratio(q_text, c_norm))
+        srt = float(fuzz.token_sort_ratio(q_text, c_norm))
+        cid = str(rec.get("id", rec.get("part_id", idx)))
+        scored.append((ts, srt, c_norm, cid, idx))
+
+    scored.sort(key=lambda item: (-item[0], -item[1], item[2], item[3]))
+    return [cand_pool[item[4]] for item in scored[: max(1, int(k))]]
+
+
+def carry_over_verified_specs(
+    new_row: dict[str, Any],
+    matched_row: dict[str, Any],
+    probability: float,
+) -> dict[str, Any]:
+    """Copy ONLY verified spec columns from ``matched_row`` into ``new_row`` (Section 24.3.8).
+
+    Price, price date, shop, and product name always come from ``new_row``.
+    ``spec_source`` is preserved unchanged from ``matched_row``; critical spec values are
+    never invented if absent in ``matched_row``.
+    """
+    out = dict(new_row)
+    slot = str(out.get("slot") or matched_row.get("slot") or "").strip()
+    spec_cols = config.CATALOGUE_SLOT_COLUMNS.get(slot, ())
+
+    for col in spec_cols:
+        val = matched_row.get(col)
+        if val is not None and not (isinstance(val, float) and pd.isna(val)) and str(val).strip() != "":
+            out[col] = val
+
+    # Preserve provenance from the matched verified record
+    for prov_col in ("spec_source", "source_url", "date_verified"):
+        val = matched_row.get(prov_col)
+        if val is not None and not (isinstance(val, float) and pd.isna(val)) and str(val).strip() != "":
+            out[prov_col] = val
+
+    matched_status = str(matched_row.get("match_status") or "").strip()
+    out["match_status"] = matched_status if matched_status else "verified"
+    out["match_method"] = "ml_classifier"
+    out["match_confidence"] = int(round(100.0 * float(probability)))
+    return out
+
+
+def match_with_model(
+    queries_df: pd.DataFrame,
+    known_df: pd.DataFrame,
+    model_path: str | Path,
+    *,
+    task: str = "B1",
+    k: int = config.MATCH_CANDIDATES_K,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Run Model B candidate blocking, prediction, and B1 verified-spec carry-over (Section 24.3.9).
+
+    Uses a lazy local import of ``src.match_model`` so importing ``src.matching`` does not
+    eagerly import scikit-learn.
+    """
+    from src import match_model  # lazy local import keeps matching.py lightweight
+
+    pairs = match_model.generate_candidate_pairs(queries_df, known_df, task=task, k=k)  # type: ignore[arg-type]
+    decisions = match_model.predict_decisions(pairs, str(model_path))
+
+    if task != "B1" or decisions.empty:
+        return decisions, pd.DataFrame(columns=list(queries_df.columns))
+
+    q_id_col = "query_id" if "query_id" in queries_df.columns else "part_id"
+    k_id_col = "candidate_id" if "candidate_id" in known_df.columns else "part_id"
+    q_lookup = {str(r[q_id_col]): dict(r) for _, r in queries_df.iterrows()}
+    k_lookup = {str(r[k_id_col]): dict(r) for _, r in known_df.iterrows()}
+
+    # Pick top decision row per query for auto_accept carry-over
+    carried_rows: list[dict[str, Any]] = []
+    for qid, grp in decisions.groupby("query_id", sort=True):
+        top = grp.sort_values(["p", "candidate_id"], ascending=[False, True]).iloc[0]
+        if str(top["decision"]) != "auto_accept":
+            continue
+        q_row = q_lookup.get(str(qid))
+        k_row = k_lookup.get(str(top["candidate_id"]))
+        if q_row is None or k_row is None:
+            continue
+        carried_rows.append(carry_over_verified_specs(q_row, k_row, float(top["p"])))
+
+    carried_df = pd.DataFrame(carried_rows) if carried_rows else pd.DataFrame(columns=list(queries_df.columns))
+    return decisions, carried_df
 
 
 def build_all() -> dict[str, Any]:

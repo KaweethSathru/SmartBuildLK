@@ -41,18 +41,25 @@ def _find_opt(
 # 1. Unified Real Catalogue Audit (307 = 269 both + 18 Shop A only + 20 Shop B only)
 # ---------------------------------------------------------------------------
 def test_real_unified_catalogue_counts_and_badges(
+    real_cats: dict[ShopId, list[Part]],
     real_unified: dict[str, list[manual_builder.UnifiedPartOption]],
 ) -> None:
+    from src import prices
+
+    set_a = {(p.slot, prices.normalize_product_name(p.name)) for p in real_cats["shop_a"] if not p.reference_only}
+    set_b = {(p.slot, prices.normalize_product_name(p.name)) for p in real_cats["shop_b"] if not p.reference_only}
+
     all_opts = [opt for slot_opts in real_unified.values() for opt in slot_opts]
     n_total = len(all_opts)
     n_both = sum(1 for o in all_opts if o.availability == "both")
     n_a_only = sum(1 for o in all_opts if o.availability == "shop_a")
     n_b_only = sum(1 for o in all_opts if o.availability == "shop_b")
 
-    assert n_total == 307
-    assert n_both == 269
-    assert n_a_only == 18
-    assert n_b_only == 20
+    assert n_total == len(set_a | set_b)
+    assert n_both == len(set_a & set_b)
+    assert n_a_only == len(set_a - set_b)
+    assert n_b_only == len(set_b - set_a)
+    assert n_total >= 280 and n_both >= 240 and n_a_only >= 10 and n_b_only >= 10
 
     # Verify availability badge text matches availability field & centralised real shop display names
     a_badge = f"[{config.shop_display_name('shop_a', 'real')} only]"

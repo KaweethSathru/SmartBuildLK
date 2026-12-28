@@ -8,7 +8,7 @@ import pytest
 
 from src import models
 from src.models import (
-    REQUIRED_SLOTS, Build, Metric, Part, Recommendation, Request, RuleResult, SolveResult,
+    REQUIRED_SLOTS, Build, FairPrice, Metric, Part, Recommendation, Request, RuleResult, SolveResult,
 )
 
 
@@ -32,9 +32,10 @@ def test_required_slots() -> None:
 
 
 @pytest.mark.parametrize("cls, fields", [
-    (Metric, ["benchmark_key", "score", "type", "percentile", "tier"]),
+    (Metric, ["benchmark_key", "score", "type", "percentile", "tier", "est_low", "est_high", "est_model"]),
+    (FairPrice, ["fair_price_lkr", "low_lkr", "high_lkr", "gap_pct", "label", "model_id"]),
     (Part, ["part_id", "slot", "shop", "name", "brand", "price_lkr", "price_date", "specs",
-            "metrics", "reference_only"]),
+            "metrics", "reference_only", "fair_price"]),
     (Request, ["uses", "resolution", "budget_lkr", "cpu_brand", "gpu_brand", "storage_mode",
                "ssd_size_gb", "hdd_size_gb", "style"]),
     (Build, ["shop", "storage_mode", "parts", "locked"]),

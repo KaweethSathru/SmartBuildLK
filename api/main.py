@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
+from api.admin import router as admin_router
 from api.schemas import (
     AutoCompatiblePartsPayload,
     AutoEditPayload,
@@ -61,9 +62,10 @@ CORS_ORIGINS: tuple[str, ...] = (
 
 @dataclass
 class AppCache:
-    """Immutable startup cache stored on ``app.state.cache``."""
+    """Reloadable runtime cache stored on ``app.state.cache``."""
 
     data_source: str
+    snapshot_id: str
     cats: dict[ShopId, list[Part]]
     parts_by_id: dict[ShopId, dict[str, Part]]
     all_parts_by_id: dict[str, Part]
@@ -74,6 +76,7 @@ class AppCache:
 
 def _load_app_cache(data_source: Optional[str] = None) -> AppCache:
     src = data_source or config.DATA_SOURCE
+    snap_id = config.active_snapshot_id() if src == "real" else "sample"
     cats: dict[ShopId, list[Part]] = {
         "shop_a": data_loader.load_catalogue("shop_a", src),  # type: ignore[arg-type]
         "shop_b": data_loader.load_catalogue("shop_b", src),  # type: ignore[arg-type]
@@ -95,6 +98,7 @@ def _load_app_cache(data_source: Optional[str] = None) -> AppCache:
     image_manifest = media.load_image_manifest()
     return AppCache(
         data_source=src,
+        snapshot_id=snap_id,
         cats=cats,
         parts_by_id=parts_by_id,
         all_parts_by_id=all_parts_by_id,
@@ -102,6 +106,14 @@ def _load_app_cache(data_source: Optional[str] = None) -> AppCache:
         image_manifest=image_manifest,
         price_dates=price_dates,
     )
+
+
+def reload_state(app_instance: FastAPI, data_source: Optional[str] = None) -> AppCache:
+    """Reload cached catalogues, unified manual catalogue, and image manifest after publish/rollback (25.9)."""
+    src = data_source if data_source is not None else getattr(app_instance.state, "configured_data_source", None)
+    new_cache = _load_app_cache(data_source=src)
+    app_instance.state.cache = new_cache
+    return new_cache
 
 
 def _get_cache(req: FastAPIRequest) -> AppCache:
@@ -224,6 +236,8 @@ def create_app(data_source: Optional[str] = None) -> FastAPI:
 
     @asynccontextmanager
     async def _lifespan(app_instance: FastAPI):
+        app_instance.state.configured_data_source = data_source
+        app_instance.state.reload_state = lambda: reload_state(app_instance, data_source=data_source)
         app_instance.state.cache = _load_app_cache(data_source=data_source)
         yield
 
@@ -233,6 +247,9 @@ def create_app(data_source: Optional[str] = None) -> FastAPI:
         description="Thin REST bridge over the pure-Python SmartBuildLK engine.",
         lifespan=_lifespan,
     )
+    app_instance.state.configured_data_source = data_source
+    app_instance.state.reload_state = lambda: reload_state(app_instance, data_source=data_source)
+    app_instance.include_router(admin_router)
 
     app_instance.add_middleware(
         CORSMiddleware,
@@ -259,6 +276,7 @@ def create_app(data_source: Optional[str] = None) -> FastAPI:
         return {
             "status": "ok",
             "data_source": cache.data_source,
+            "snapshot_id": cache.snapshot_id,
             "shop_display_names": {
                 "shop_a": config.shop_display_name("shop_a", cache.data_source),
                 "shop_b": config.shop_display_name("shop_b", cache.data_source),
@@ -290,6 +308,10 @@ def create_app(data_source: Optional[str] = None) -> FastAPI:
         )
         cat_opts = recommender.catalogue_options(probe_req, cache.cats)
         coverage = recommender.data_coverage_summary(cache.cats, probe_req)
+        metric_coverage = recommender.metric_coverage_summary(cache.cats, data_source=cache.data_source)
+        ml3_gates = recommender.ml3_gate_summary()
+        price_model_gates = recommender.fair_price_gate_summary()
+        first_date = next(iter(cache.price_dates.values()), "unknown date")
 
         return {
             "data_source": cache.data_source,
@@ -319,9 +341,13 @@ def create_app(data_source: Optional[str] = None) -> FastAPI:
             },
             "price_dates": dict(cache.price_dates),
             "power_disclaimer": power.POWER_DISCLAIMER,
+            "fair_price_disclaimer": explain.fair_price_disclaimer(first_date),
             "attributions": export.dataset_attributions(),
             "help_texts": explain.part_help_texts(),
             "coverage": coverage,
+            "metric_coverage": metric_coverage,
+            "ml3_gates": ml3_gates,
+            "price_model_gates": price_model_gates,
         }
 
     # ------------------------------------------------------------------
@@ -660,6 +686,81 @@ def create_app(data_source: Optional[str] = None) -> FastAPI:
             "flag_pct_threshold": config.PRICE_FLAG_PCT,
             "count": len(rows),
             "rows": rows,
+        }
+
+    @app_instance.get("/api/analytics/fair-prices")
+    def analytics_fair_prices(
+        request: FastAPIRequest,
+        slot: str = Query(default="cpu", description="Component slot (cpu, gpu, ram, motherboard, psu, ssd, cooler, case, hdd)"),
+    ) -> dict[str, Any]:
+        if slot not in SLOT_LABELS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown slot {slot!r}; expected one of {list(SLOT_LABELS)}.",
+            )
+        cache = _get_cache(request)
+        gates = recommender.fair_price_gate_summary()
+        gate_by_slot = {g["slot"]: g for g in gates}
+        slot_gate = gate_by_slot.get(slot)
+
+        rows: list[dict[str, Any]] = []
+        for shop_id in ("shop_a", "shop_b"):
+            s_id: ShopId = shop_id  # type: ignore[assignment]
+            shop_disp = config.shop_display_name(s_id, cache.data_source)
+            for part in cache.cats[s_id]:
+                if part.reference_only or part.slot != slot or part.fair_price is None:
+                    continue
+                fp = part.fair_price
+                rows.append({
+                    "part_id": part.part_id,
+                    "shop": s_id,
+                    "shop_display": shop_disp,
+                    "name": part.name,
+                    "brand": part.brand,
+                    "price_lkr": int(part.price_lkr),
+                    "fair_price_lkr": int(fp.fair_price_lkr),
+                    "fair_price_low_lkr": int(fp.low_lkr),
+                    "fair_price_high_lkr": int(fp.high_lkr),
+                    "price_gap_pct": float(fp.gap_pct),
+                    "price_label": fp.label,
+                    "model_id": fp.model_id,
+                    "price_date": part.price_date,
+                })
+        rows.sort(key=lambda r: (r["fair_price_lkr"], r["price_lkr"], r["name"]))
+
+        available_slots = []
+        for s_name in ("cpu", "gpu", "ram", "motherboard", "psu", "ssd", "cooler", "case", "hdd"):
+            g = gate_by_slot.get(s_name)
+            cnt = sum(
+                1
+                for sid in ("shop_a", "shop_b")
+                for p in cache.cats[sid]  # type: ignore[index]
+                if not p.reference_only and p.slot == s_name and p.fair_price is not None
+            )
+            available_slots.append({
+                "slot": s_name,
+                "slot_label": SLOT_LABELS.get(s_name, s_name),
+                "gate_passed": bool(g["gate_passed"]) if g else (cnt > 0),
+                "count": cnt,
+            })
+
+        gate_passed = bool(slot_gate["gate_passed"]) if slot_gate is not None else (len(rows) > 0)
+        first_date = next(iter(cache.price_dates.values()), "unknown date")
+        message = (
+            None
+            if (gate_passed and rows)
+            else "Not enough data to estimate a fair price for this part type."
+        )
+        return {
+            "slot": slot,
+            "slot_label": SLOT_LABELS.get(slot, slot),
+            "gate_passed": gate_passed,
+            "gate": slot_gate,
+            "message": message,
+            "disclaimer": explain.fair_price_disclaimer(first_date),
+            "count": len(rows),
+            "rows": rows,
+            "available_slots": available_slots,
         }
 
     # ------------------------------------------------------------------

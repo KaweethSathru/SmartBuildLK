@@ -26,10 +26,11 @@ def test_auto_min_primary_ssd_gb_tiers_and_explicit_override() -> None:
 # 2. Live real-catalogue ssd_hdd scaling and NVMe preference tests
 # ---------------------------------------------------------------------------
 def test_real_ssd_hdd_scales_256gb_512gb_1tb_nvme_2tb_nvme_and_keeps_5090() -> None:
-    """Real ssd_hdd builds scale smoothly from 256GB -> 512GB -> 1TB NVMe -> 2TB NVMe without downgrading RTX 5090."""
+    """Snapshot-1 regression: ssd_hdd builds scale 256GB -> 512GB -> 1TB NVMe -> 2TB NVMe without downgrading RTX 5090."""
+    s1_dir = config.active_processed_dir(config.DEFAULT_SNAPSHOT_ID)
     cats = {
-        "shop_a": data_loader.load_catalogue("shop_a", "real"),
-        "shop_b": data_loader.load_catalogue("shop_b", "real"),
+        "shop_a": data_loader.load_catalogue_from_path(s1_dir / "catalogue_shop_a.csv"),
+        "shop_b": data_loader.load_catalogue_from_path(s1_dir / "catalogue_shop_b.csv"),
     }
 
     # ~LKR 240k-260k on Shop A: still allows 256 GB SSD + HDD

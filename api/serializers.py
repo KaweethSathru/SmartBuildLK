@@ -72,6 +72,9 @@ def serialize_metric(m: Metric) -> dict[str, Any]:
         "percentile": m.percentile,
         "tier": m.tier,
         "tier_label": TIER_LABELS.get(m.tier, "n/a") if m.tier is not None else "n/a",
+        "est_low": m.est_low,
+        "est_high": m.est_high,
+        "est_model": m.est_model,
     }
 
 
@@ -88,6 +91,7 @@ def serialize_part(
         if budget_lkr is not None
         else None
     )
+    fp = part.fair_price
     return {
         "part_id": part.part_id,
         "slot": part.slot,
@@ -103,6 +107,11 @@ def serialize_part(
         "metrics": {k: serialize_metric(v) for k, v in part.metrics.items()},
         "image_url": to_web_image_url(raw_img),
         "is_custom_image": is_custom,
+        "fair_price_lkr": int(fp.fair_price_lkr) if fp is not None else None,
+        "fair_price_low_lkr": int(fp.low_lkr) if fp is not None else None,
+        "fair_price_high_lkr": int(fp.high_lkr) if fp is not None else None,
+        "price_gap_pct": float(fp.gap_pct) if fp is not None else None,
+        "price_label": fp.label if fp is not None else None,
     }
 
 
@@ -265,6 +274,12 @@ def serialize_unified_option(
         avail_lbl = f"{config.shop_display_name('shop_b', data_source)} only"
 
     rep = opt.representative_part()
+    # Pick cheapest shop entry (tie -> shop_a) as summary fair-price reference
+    cheapest_part = min(
+        opt.parts_by_shop.items(),
+        key=lambda kv: (int(kv[1].price_lkr), 0 if kv[0] == "shop_a" else 1),
+    )[1]
+    cfp = cheapest_part.fair_price
     return {
         "key": opt.key,
         "slot": opt.slot,
@@ -280,11 +295,21 @@ def serialize_unified_option(
         "image_url": to_web_image_url(raw_img),
         "is_custom_image": is_custom,
         "specs": {k: _json_safe_value(v) for k, v in rep.specs.items()},
+        "fair_price_lkr": int(cfp.fair_price_lkr) if cfp is not None else None,
+        "fair_price_low_lkr": int(cfp.low_lkr) if cfp is not None else None,
+        "fair_price_high_lkr": int(cfp.high_lkr) if cfp is not None else None,
+        "price_gap_pct": float(cfp.gap_pct) if cfp is not None else None,
+        "price_label": cfp.label if cfp is not None else None,
         "parts_by_shop": {
             s: {
                 "part_id": p.part_id,
                 "price_lkr": int(p.price_lkr),
                 "shop_display": config.shop_display_name(s, data_source),
+                "fair_price_lkr": int(p.fair_price.fair_price_lkr) if p.fair_price is not None else None,
+                "fair_price_low_lkr": int(p.fair_price.low_lkr) if p.fair_price is not None else None,
+                "fair_price_high_lkr": int(p.fair_price.high_lkr) if p.fair_price is not None else None,
+                "price_gap_pct": float(p.fair_price.gap_pct) if p.fair_price is not None else None,
+                "price_label": p.fair_price.label if p.fair_price is not None else None,
             }
             for s, p in opt.parts_by_shop.items()
         },
