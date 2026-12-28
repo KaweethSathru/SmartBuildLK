@@ -4,9 +4,10 @@ import type { HealthResponse, MetaOptionsResponse } from '../../types/api';
 interface AcademicFooterProps {
   health: HealthResponse | null;
   meta: MetaOptionsResponse | null;
+  onOpenAdmin?: () => void;
 }
 
-export function AcademicFooter({ health, meta }: AcademicFooterProps) {
+export function AcademicFooter({ health, meta, onOpenAdmin }: AcademicFooterProps) {
   const shopA = meta?.shop_display_names.shop_a ?? health?.shop_display_names.shop_a ?? 'Gamestreet';
   const shopB = meta?.shop_display_names.shop_b ?? health?.shop_display_names.shop_b ?? 'MSK Computers';
   const dates = meta?.price_dates ?? health?.price_dates ?? {};
@@ -25,9 +26,21 @@ export function AcademicFooter({ health, meta }: AcademicFooterProps) {
               {shopB}. Availability is not checked.
             </span>
           </div>
-          <span className="text-[11px] font-normal text-slate-400">
-            SmartBuildLK Academic Decision-Support Prototype
-          </span>
+          <div className="flex items-center gap-3 text-[11px] font-normal text-slate-400">
+            <span>SmartBuildLK Academic Decision-Support Prototype</span>
+            {onOpenAdmin && (
+              <a
+                href="/admin"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenAdmin();
+                }}
+                className="text-slate-400 underline-offset-2 transition hover:text-slate-700 hover:underline"
+              >
+                Admin
+              </a>
+            )}
+          </div>
         </div>
 
         {attributions.length > 0 && (

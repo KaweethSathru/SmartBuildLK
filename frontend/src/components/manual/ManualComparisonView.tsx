@@ -28,6 +28,7 @@ import {
   psuBandClasses,
   ruleStatusClasses,
 } from '../../utils/format';
+import { FairPriceChip } from '../common/FairPriceChip';
 
 interface ManualComparisonViewProps {
   comparison: ManualComparisonResponse;
@@ -109,12 +110,23 @@ function ResolutionRow({
               )}
             </div>
 
-            <span className="font-mono-num text-xs font-bold text-slate-900 whitespace-nowrap">
-              {sr.selected_part ? formatLkr(sr.selected_part.price_lkr) : '—'}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5 justify-end">
+              <span className="font-mono-num text-xs font-bold text-slate-900 whitespace-nowrap">
+                {sr.selected_part ? formatLkr(sr.selected_part.price_lkr) : '—'}
+              </span>
+              {sr.selected_part && (
+                <FairPriceChip
+                  label={sr.selected_part.price_label}
+                  lowLkr={sr.selected_part.fair_price_low_lkr}
+                  highLkr={sr.selected_part.fair_price_high_lkr}
+                  gapPct={sr.selected_part.price_gap_pct}
+                  compact
+                />
+              )}
+            </div>
           </div>
 
-          <div className="mt-1 text-xs font-bold text-slate-900 leading-snug">
+          <div className="mt-1 break-words text-xs font-bold text-slate-900 leading-snug">
             {sr.selected_part ? sr.selected_part.name : `Missing: ${sr.requested_name}`}
           </div>
 
@@ -496,15 +508,18 @@ export function ManualComparisonView({
   updatingShop,
   onOverrideSubstitute,
 }: ManualComparisonViewProps) {
+  const [mobileShopTab, setMobileShopTab] = useState<ShopId>(
+    comparison.cheaper_shop ?? 'shop_a',
+  );
   const shopA = comparison.by_shop.shop_a;
   const shopB = comparison.by_shop.shop_b;
 
   return (
     <section className="space-y-5">
       {/* Comparison Summary Banner */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
                 <Scale className="h-3.5 w-3.5" />
@@ -528,7 +543,7 @@ export function ManualComparisonView({
             <p className="text-xs leading-relaxed text-slate-600">{comparison.summary_reason}</p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-right">
+          <div className="grid w-full grid-cols-2 gap-3 text-right sm:w-auto">
             <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
               <div className="text-[11px] font-semibold text-slate-500">{shopA.shop_display}</div>
               <div className="font-mono-num text-sm font-bold text-slate-900">
@@ -551,27 +566,79 @@ export function ManualComparisonView({
         </div>
       </div>
 
-      {/* Strictly Single-Shop Side-by-Side Columns */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <ShopColumnCard
-          shop="shop_a"
-          sc={shopA}
-          isCheaper={comparison.cheaper_shop === 'shop_a'}
-          comparePayload={comparePayload}
-          powerDisclaimer={powerDisclaimer}
-          updating={updatingShop === 'shop_a'}
-          onOverride={onOverrideSubstitute}
-        />
-        <ShopColumnCard
-          shop="shop_b"
-          sc={shopB}
-          isCheaper={comparison.cheaper_shop === 'shop_b'}
-          comparePayload={comparePayload}
-          powerDisclaimer={powerDisclaimer}
-          updating={updatingShop === 'shop_b'}
-          onOverride={onOverrideSubstitute}
-        />
+      {/* Mobile / Tablet (< xl) Shop Switcher Tabs (Section 27.3) */}
+      <div
+        role="tablist"
+        aria-label="Choose shop comparison view"
+        className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xs xl:hidden"
+      >
+        {(
+          [
+            { id: 'shop_a' as const, sc: shopA },
+            { id: 'shop_b' as const, sc: shopB },
+          ] as const
+        ).map(({ id, sc }) => {
+          const active = mobileShopTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMobileShopTab(id)}
+              className={`flex min-h-[40px] flex-col items-center justify-center rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                active
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <span className="truncate">{sc.shop_display}</span>
+              <span
+                className={`font-mono-num text-[11px] font-semibold ${
+                  active ? 'text-blue-100' : 'text-slate-500'
+                }`}
+              >
+                {formatLkr(sc.total_price_lkr)}
+              </span>
+            </button>
+          );
+        })}
       </div>
+
+      {/* Strictly Single-Shop Side-by-Side Columns (tabbed on < xl, side-by-side on xl+) */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div className={mobileShopTab === 'shop_a' ? 'block' : 'hidden xl:block'}>
+          <ShopColumnCard
+            shop="shop_a"
+            sc={shopA}
+            isCheaper={comparison.cheaper_shop === 'shop_a'}
+            comparePayload={comparePayload}
+            powerDisclaimer={powerDisclaimer}
+            updating={updatingShop === 'shop_a'}
+            onOverride={onOverrideSubstitute}
+          />
+        </div>
+        <div className={mobileShopTab === 'shop_b' ? 'block' : 'hidden xl:block'}>
+          <ShopColumnCard
+            shop="shop_b"
+            sc={shopB}
+            isCheaper={comparison.cheaper_shop === 'shop_b'}
+            comparePayload={comparePayload}
+            powerDisclaimer={powerDisclaimer}
+            updating={updatingShop === 'shop_b'}
+            onOverride={onOverrideSubstitute}
+          />
+        </div>
+      </div>
+
+      {[...shopA.slot_resolutions, ...shopB.slot_resolutions].some(
+        (r) => r.selected_part?.price_label != null,
+      ) && (
+        <p className="text-right text-[11px] text-slate-500">
+          Expected prices are estimated from these two shops&apos; own listings on{' '}
+          {shopA.price_date || shopB.price_date || 'unknown date'}; they are not market prices.
+        </p>
+      )}
     </section>
   );
 }

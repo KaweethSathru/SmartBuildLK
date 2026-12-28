@@ -93,6 +93,7 @@ export function AutoBuildSidebar({
               <button
                 key={u.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => toggleUse(u.key)}
                 className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition ${
                   active
@@ -129,6 +130,7 @@ export function AutoBuildSidebar({
                 <button
                   key={res}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => onFormChange({ ...form, resolution: res })}
                   className={`rounded-lg border py-1.5 font-mono-num text-xs font-semibold transition ${
                     active
@@ -160,6 +162,7 @@ export function AutoBuildSidebar({
               <button
                 key={opt.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() =>
                   onFormChange({
                     ...form,
@@ -395,6 +398,7 @@ export function AutoBuildSidebar({
               <button
                 key={opt.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onFormChange({ ...form, style: opt.key })}
                 className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
                   active

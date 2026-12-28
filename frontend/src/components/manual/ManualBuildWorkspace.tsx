@@ -356,6 +356,15 @@ export function ManualBuildWorkspace({
             );
           })}
         </div>
+        {Object.values(selections).some((k) => {
+          const opt = k ? optionsByKey.get(k) : undefined;
+          return opt?.price_label != null;
+        }) && (
+          <p className="text-right text-[11px] text-slate-500">
+            Expected prices are estimated from these two shops&apos; own listings on{' '}
+            {comparison?.by_shop.shop_a?.price_date ?? '2026-11-14'}; they are not market prices.
+          </p>
+        )}
       </section>
 
       {/* Comparison error */}

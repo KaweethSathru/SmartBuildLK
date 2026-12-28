@@ -28,7 +28,7 @@ export function ManualSummaryBar({
         : `${formatLkr(summary.estimated_total_min_lkr)} – ${formatLkr(summary.estimated_total_max_lkr)}`;
 
   return (
-    <section className="sticky top-[65px] z-20 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur-sm lg:sticky lg:top-[65px] lg:z-20">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         {/* 3 Live Telemetry Metrics */}
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
@@ -116,7 +116,7 @@ export function ManualSummaryBar({
             )}
           </button>
           {!isReady && missingMessages.length > 0 && (
-            <span className="mt-1 max-w-[230px] text-right text-[10px] text-slate-500">
+            <span className="mt-1 text-left text-[10px] text-slate-500 sm:max-w-[230px] sm:text-right">
               {missingMessages[0]}
             </span>
           )}

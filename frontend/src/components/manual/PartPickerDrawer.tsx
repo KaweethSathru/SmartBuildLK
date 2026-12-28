@@ -19,6 +19,7 @@ import type {
   UnifiedPartOptionDto,
 } from '../../types/api';
 import { formatLkr } from '../../utils/format';
+import { FairPriceChip } from '../common/FairPriceChip';
 
 interface PartPickerDrawerProps {
   slot: Slot | null;
@@ -162,6 +163,15 @@ function PickerOptionCard({
                 up to {formatLkr(opt.price_max_lkr)}
               </div>
             )}
+            <div className="mt-1 flex justify-end">
+              <FairPriceChip
+                label={opt.price_label}
+                lowLkr={opt.fair_price_low_lkr}
+                highLkr={opt.fair_price_high_lkr}
+                gapPct={opt.price_gap_pct}
+                compact
+              />
+            </div>
           </div>
 
           <button
@@ -449,18 +459,25 @@ export function PartPickerDrawer({
               <span>Evaluating compatible options…</span>
             </div>
           ) : slotData && slotData.options.length > 0 ? (
-            slotData.options.map((opt, idx) => (
-              <PickerOptionCard
-                key={opt.key}
-                opt={opt}
-                isSelected={opt.key === currentKey}
-                isPinned={Boolean(slotData.pinned_current && idx === 0 && opt.key === currentKey)}
-                onSelect={() => {
-                  onSelectPart(slot, opt);
-                  onClose();
-                }}
-              />
-            ))
+            <>
+              {slotData.options.map((opt, idx) => (
+                <PickerOptionCard
+                  key={opt.key}
+                  opt={opt}
+                  isSelected={opt.key === currentKey}
+                  isPinned={Boolean(slotData.pinned_current && idx === 0 && opt.key === currentKey)}
+                  onSelect={() => {
+                    onSelectPart(slot, opt);
+                    onClose();
+                  }}
+                />
+              ))}
+              {slotData.options.some((o) => o.price_label != null) && (
+                <p className="pt-2 text-center text-[11px] text-slate-500">
+                  Expected prices are estimated from these two shops&apos; own listings; they are not market prices.
+                </p>
+              )}
+            </>
           ) : (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
               No parts match the current search and filters.

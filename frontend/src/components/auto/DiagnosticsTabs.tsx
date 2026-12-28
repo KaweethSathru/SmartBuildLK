@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -21,7 +21,10 @@ import {
   psuBandClasses,
   ruleStatusClasses,
 } from '../../utils/format';
-import { AutoChartsPanel } from './AutoChartsPanel';
+
+const AutoChartsPanel = lazy(() =>
+  import('./AutoChartsPanel').then((m) => ({ default: m.AutoChartsPanel })),
+);
 
 type DiagnosticTab = 'compatibility' | 'power' | 'balance' | 'shops' | 'charts' | 'explanations';
 
@@ -75,7 +78,11 @@ export function DiagnosticsTabs({
   return (
     <section className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
       {/* Tab bar */}
-      <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-50/70 px-3 pt-2.5 gap-1">
+      <div
+        role="tablist"
+        aria-label="Build diagnostics"
+        className="flex overflow-x-auto border-b border-slate-200 bg-slate-50/70 px-3 pt-2.5 gap-1"
+      >
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.key;
@@ -83,8 +90,10 @@ export function DiagnosticsTabs({
             <button
               key={t.key}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-t-xl border-x border-t px-3.5 py-2.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-t-xl border-x border-t px-3.5 py-2 text-xs font-semibold transition ${
                 active
                   ? 'border-slate-200 bg-white text-blue-700 -mb-px'
                   : 'border-transparent text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
@@ -111,7 +120,7 @@ export function DiagnosticsTabs({
       </div>
 
       {/* Tab content */}
-      <div className="p-5">
+      <div role="tabpanel" className="min-w-0 p-4 sm:p-5">
         {/* 1. Compatibility (R1-R13) */}
         {tab === 'compatibility' && (
           <div className="space-y-4">
@@ -287,11 +296,24 @@ export function DiagnosticsTabs({
                         style={{ width: `${Math.min(100, Math.max(0, cpuMetric?.percentile ?? 0))}%` }}
                       />
                     </div>
-                    <div className="mt-1.5 text-[11px] text-slate-500">
+                    <div className="mt-1.5 break-words text-[11px] text-slate-500">
                       {cpuPart?.name} &bull; Raw score:{' '}
                       <span className="font-mono-num font-semibold text-slate-700">
-                        {cpuMetric?.score != null ? Math.round(cpuMetric.score) : '—'}
+                        {cpuMetric?.score != null ? Number(cpuMetric.score).toFixed(1) : '—'}
                       </span>{' '}
+                      {cpuMetric?.type === 'estimated' && (
+                        <span
+                          title="This processor has no published render benchmark. The score was estimated by a regression model; 80% of similar estimates fall inside this range."
+                          className="mr-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
+                        >
+                          Estimated by ML
+                          {cpuMetric.est_low != null && cpuMetric.est_high != null && (
+                            <span className="font-mono-num">
+                              ({Number(cpuMetric.est_low).toFixed(1)}–{Number(cpuMetric.est_high).toFixed(1)})
+                            </span>
+                          )}
+                        </span>
+                      )}
                       ({cpuMetric?.tier_label ?? 'n/a'} tier, percentile bands)
                     </div>
                   </div>
@@ -309,7 +331,7 @@ export function DiagnosticsTabs({
                         style={{ width: `${Math.min(100, Math.max(0, gpuMetric?.percentile ?? 0))}%` }}
                       />
                     </div>
-                    <div className="mt-1.5 text-[11px] text-slate-500">
+                    <div className="mt-1.5 break-words text-[11px] text-slate-500">
                       {gpuPart?.name} &bull; Raw score:{' '}
                       <span className="font-mono-num font-semibold text-slate-700">
                         {gpuMetric?.score != null ? Math.round(gpuMetric.score) : '—'}
@@ -400,15 +422,15 @@ export function DiagnosticsTabs({
                             {res.suitability_pct != null ? `${res.suitability_pct.toFixed(1)}%` : '—'}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500">CPU</span>
-                          <span className="truncate pl-4 font-medium text-slate-800">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="shrink-0 text-slate-500">CPU</span>
+                          <span className="min-w-0 truncate pl-2 text-right font-medium text-slate-800">
                             {res.build.parts_by_slot.cpu?.name ?? '—'}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500">GPU</span>
-                          <span className="truncate pl-4 font-medium text-slate-800">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="shrink-0 text-slate-500">GPU</span>
+                          <span className="min-w-0 truncate pl-2 text-right font-medium text-slate-800">
                             {res.build.parts_by_slot.gpu?.name ?? 'Integrated Graphics'}
                           </span>
                         </div>
@@ -438,9 +460,18 @@ export function DiagnosticsTabs({
           </div>
         )}
 
-        {/* 5. Charts (Recharts Data Science Analytics) */}
+        {/* 5. Charts (Recharts Data Science Analytics — lazy-loaded) */}
         {tab === 'charts' && build && (
-          <AutoChartsPanel build={build} request={recommendation.request} />
+          <Suspense
+            fallback={
+              <div className="space-y-4 animate-pulse" aria-busy="true">
+                <div className="h-64 rounded-xl border border-slate-200 bg-slate-50" />
+                <div className="h-80 rounded-xl border border-slate-200 bg-slate-50" />
+              </div>
+            }
+          >
+            <AutoChartsPanel request={recommendation.request} />
+          </Suspense>
         )}
 
         {/* 6. Plain-Language Explanations */}

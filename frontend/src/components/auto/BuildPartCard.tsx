@@ -3,6 +3,7 @@ import { ArrowLeftRight, ChevronDown, Loader2, Lock, Unlock } from 'lucide-react
 import { resolveAssetUrl } from '../../api/client';
 import type { PartDto, Slot } from '../../types/api';
 import { formatLkr, formatPartSpecBadges } from '../../utils/format';
+import { FairPriceChip } from '../common/FairPriceChip';
 
 interface BuildPartCardProps {
   part: PartDto;
@@ -87,7 +88,7 @@ export function BuildPartCard({
               )}
             </div>
 
-            <h3 className="mt-1 text-sm font-bold text-slate-900 leading-snug">{part.name}</h3>
+            <h3 className="mt-1 break-words text-sm font-bold text-slate-900 leading-snug">{part.name}</h3>
 
             {/* Specs */}
             {specBadges.length > 0 && (
@@ -103,34 +104,64 @@ export function BuildPartCard({
               </div>
             )}
 
-            {/* Benchmark tier + percentile + raw score (Sections 7.1, 8.1) */}
+            {/* Benchmark tier + percentile + raw score + ML-3 estimate badge (Sections 7.1, 8.1, 24.1.10) */}
             {metricEntries.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {metricEntries.map(([key, m]) => (
-                  <span
-                    key={key}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-blue-100 bg-blue-50/70 px-2 py-0.5 text-[11px] text-blue-900"
-                  >
-                    <span className="font-semibold">{key}</span>
-                    <span className="font-mono-num text-blue-700">
-                      {m.tier_label} &bull; P{Math.round(m.percentile ?? 0)}
+                {metricEntries.map(([key, m]) => {
+                  const isEstimated = m.type === 'estimated';
+                  const hasInterval = isEstimated && m.est_low != null && m.est_high != null;
+                  const estTooltip = isEstimated
+                    ? `This ${part.slot === 'cpu' ? 'processor' : 'graphics card'} has no published render benchmark. The score was estimated by a ${m.est_model ?? 'regression'} model trained on audited benchmarked ${part.slot === 'cpu' ? 'processors' : 'graphics cards'}; 80% of similar estimates fall inside this range.`
+                    : undefined;
+                  return (
+                    <span
+                      key={key}
+                      title={estTooltip}
+                      className={`inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] ${
+                        isEstimated
+                          ? 'border-amber-200 bg-amber-50/80 text-amber-950'
+                          : 'border-blue-100 bg-blue-50/70 text-blue-900'
+                      }`}
+                    >
+                      <span className="font-semibold">{key}</span>
+                      <span className="font-mono-num text-blue-700">
+                        {m.tier_label} &bull; P{Math.round(m.percentile ?? 0)}
+                      </span>
+                      <span className="font-mono-num text-[10px] text-slate-600">
+                        (score {Number(m.score ?? 0).toFixed(1)}
+                        {hasInterval
+                          ? `, est. ${Number(m.est_low).toFixed(1)}–${Number(m.est_high).toFixed(1)}`
+                          : m.type !== 'measured'
+                            ? `, ${m.type}`
+                            : ''}
+                        )
+                      </span>
+                      {isEstimated && (
+                        <span className="rounded bg-amber-200/80 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">
+                          Estimated by ML
+                        </span>
+                      )}
                     </span>
-                    <span className="font-mono-num text-[10px] text-slate-500">
-                      (score {Math.round(m.score ?? 0)}
-                      {m.type !== 'measured' ? `, ${m.type}` : ''})
-                    </span>
-                  </span>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
 
         {/* Right: Price + Budget Share + Actions */}
-        <div className="flex flex-row items-center justify-between gap-3 border-t border-slate-100 pt-3 sm:flex-col sm:items-end sm:justify-center sm:border-t-0 sm:pt-0 sm:min-w-[180px]">
+        <div className="flex flex-row flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-3 sm:flex-col sm:flex-nowrap sm:items-end sm:justify-center sm:border-t-0 sm:pt-0 sm:min-w-[180px]">
           <div className="text-left sm:text-right">
-            <div className="font-mono-num text-base font-bold text-slate-900">
-              {formatLkr(part.price_lkr)}
+            <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+              <span className="font-mono-num text-base font-bold text-slate-900">
+                {formatLkr(part.price_lkr)}
+              </span>
+              <FairPriceChip
+                label={part.price_label}
+                lowLkr={part.fair_price_low_lkr}
+                highLkr={part.fair_price_high_lkr}
+                gapPct={part.price_gap_pct}
+              />
             </div>
             {part.budget_share_pct != null && (
               <div className="mt-1 flex items-center gap-2 sm:justify-end">
@@ -152,7 +183,7 @@ export function BuildPartCard({
               type="button"
               onClick={() => onToggleLock(part.slot)}
               title={isLocked ? 'Unlock slot' : 'Soft-lock this part during Auto-Fix'}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                 isLocked
                   ? 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
@@ -165,7 +196,7 @@ export function BuildPartCard({
             <button
               type="button"
               onClick={handleToggleSwap}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                 swapOpen
                   ? 'border-blue-500 bg-blue-600 text-white'
                   : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700'

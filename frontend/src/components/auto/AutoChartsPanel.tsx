@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
-  Cell,
   ComposedChart,
   Legend,
   Line,
@@ -18,50 +15,94 @@ import {
 } from 'recharts';
 import { Award, Loader2, Play, Sparkles, TrendingUp } from 'lucide-react';
 import {
+  getAnalyticsFairPrices,
   getAnalyticsPareto,
-  getAnalyticsShopPrices,
   postAnalyticsBudgetSensitivity,
 } from '../../api/client';
 import type {
   AutoRequestPayload,
   BudgetSensitivityResponse,
-  BuildDto,
+  FairPricePointDto,
+  FairPricesResponse,
   MetricKey,
   ParetoResponse,
   ParetoRowDto,
-  ShopPricesResponse,
+  Slot,
 } from '../../types/api';
 import { formatLkr, formatLkrShort } from '../../utils/format';
 
 interface AutoChartsPanelProps {
-  build: BuildDto;
   request: AutoRequestPayload;
 }
 
-const METRIC_OPTIONS: Array<{ key: MetricKey; label: string; group: 'CPU' | 'GPU' }> = [
-  { key: 'cpu_gaming', label: 'CPU Gaming (FPSHQ)', group: 'CPU' },
-  { key: 'cpu_mt', label: 'CPU Multi-Thread (Blender)', group: 'CPU' },
-  { key: 'gpu_gaming', label: 'GPU Gaming (FPSHQ)', group: 'GPU' },
-  { key: 'gpu_compute', label: 'GPU Compute (Blender)', group: 'GPU' },
+const METRIC_OPTIONS: Array<{ key: MetricKey; label: string; slot: 'cpu' | 'gpu' }> = [
+  { key: 'cpu_gaming', label: 'CPU Gaming (FPSHQ)', slot: 'cpu' },
+  { key: 'cpu_mt', label: 'CPU Multi-Thread (Blender)', slot: 'cpu' },
+  { key: 'gpu_gaming', label: 'GPU Gaming (FPSHQ)', slot: 'gpu' },
+  { key: 'gpu_compute', label: 'GPU Compute (Blender)', slot: 'gpu' },
 ];
 
-interface ParetoChartDatum extends ParetoRowDto {
-  frontier_score: number | null;
-  gem_score: number | null;
-  fair_score: number | null;
-  outlier_score: number | null;
+type NonPassingSlot = 'motherboard' | 'psu' | 'ssd' | 'cooler' | 'case' | 'hdd';
+type ValueViewKey = MetricKey | 'ram' | NonPassingSlot;
+
+const GATE_INSPECT_SLOTS: Array<{ key: NonPassingSlot; label: string }> = [
+  { key: 'motherboard', label: 'Motherboard' },
+  { key: 'psu', label: 'PSU' },
+  { key: 'ssd', label: 'SSD' },
+  { key: 'cooler', label: 'Cooler' },
+  { key: 'case', label: 'Case' },
+  { key: 'hdd', label: 'HDD' },
+];
+
+function isMetricView(view: ValueViewKey): view is MetricKey {
+  return (
+    view === 'cpu_gaming' ||
+    view === 'cpu_mt' ||
+    view === 'gpu_gaming' ||
+    view === 'gpu_compute'
+  );
 }
 
-function ParetoTooltip({
+function slotForView(view: ValueViewKey): Slot {
+  if (view === 'cpu_gaming' || view === 'cpu_mt') return 'cpu';
+  if (view === 'gpu_gaming' || view === 'gpu_compute') return 'gpu';
+  return view;
+}
+
+function normalizeName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+interface FairPriceChartDatum extends FairPricePointDto {
+  diag_lkr: number;
+  deal_price: number | null;
+  fair_point_price: number | null;
+  over_price: number | null;
+}
+
+function FairPriceTooltip({
   active,
   payload,
 }: {
   active?: boolean;
-  payload?: Array<{ payload?: ParetoChartDatum }>;
+  payload?: Array<{ payload?: FairPriceChartDatum }>;
 }) {
   if (!active || !payload?.length) return null;
   const row = payload[0]?.payload;
   if (!row) return null;
+
+  const badgeText =
+    row.price_label === 'good_deal'
+      ? 'Good deal'
+      : row.price_label === 'overpriced'
+        ? 'Above expected'
+        : 'Fair price';
+  const badgeCls =
+    row.price_label === 'good_deal'
+      ? 'bg-emerald-100 text-emerald-800'
+      : row.price_label === 'overpriced'
+        ? 'bg-amber-100 text-amber-900'
+        : 'bg-blue-100 text-blue-800';
 
   return (
     <div className="max-w-xs rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg">
@@ -70,41 +111,127 @@ function ParetoTooltip({
         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
           {row.shop_display}
         </span>
-        <span
-          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-            row.value_label === 'Undervalued Gem'
-              ? 'bg-emerald-100 text-emerald-800'
-              : row.value_label === 'Overpriced Outlier'
-                ? 'bg-rose-100 text-rose-800'
-                : 'bg-blue-100 text-blue-800'
-          }`}
-        >
-          {row.value_label}
+        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${badgeCls}`}>
+          {badgeText}
+        </span>
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 font-mono-num text-[11px] text-slate-600">
+        <span>Listed price:</span>
+        <span className="text-right font-semibold text-slate-900">{formatLkr(row.price_lkr)}</span>
+        <span>Expected price:</span>
+        <span className="text-right font-semibold text-blue-700">{formatLkr(row.fair_price_lkr)}</span>
+        <span>Model A 80% range:</span>
+        <span className="text-right">
+          {formatLkr(row.fair_price_low_lkr)}–{formatLkr(row.fair_price_high_lkr)}
+        </span>
+        <span>Gap:</span>
+        <span className="text-right">
+          {row.price_gap_pct > 0 ? '+' : ''}
+          {row.price_gap_pct.toFixed(1)}%
+        </span>
+      </div>
+    </div>
+  );
+}
+
+interface UnifiedValueDatum extends ParetoRowDto {
+  frontier_score: number | null;
+  deal_score: number | null;
+  fair_score: number | null;
+  over_score: number | null;
+  neutral_score: number | null;
+  fair_price_lkr: number | null;
+  fair_price_low_lkr: number | null;
+  fair_price_high_lkr: number | null;
+  price_gap_pct: number | null;
+  price_label: FairPricePointDto['price_label'] | null;
+}
+
+function UnifiedValueTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: UnifiedValueDatum }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  if (!row) return null;
+
+  const fpBadgeText =
+    row.price_label === 'good_deal'
+      ? 'Good deal'
+      : row.price_label === 'overpriced'
+        ? 'Above expected'
+        : row.price_label === 'fair'
+          ? 'Fair price'
+          : null;
+  const fpBadgeCls =
+    row.price_label === 'good_deal'
+      ? 'bg-emerald-100 text-emerald-800'
+      : row.price_label === 'overpriced'
+        ? 'bg-amber-100 text-amber-900'
+        : 'bg-blue-100 text-blue-800';
+
+  return (
+    <div className="max-w-xs rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg">
+      <div className="font-bold text-slate-900 leading-snug">{row.name}</div>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+          {row.shop_display}
         </span>
         {row.is_pareto && (
           <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
             Pareto Optimal
           </span>
         )}
+        {fpBadgeText && (
+          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${fpBadgeCls}`}>
+            {fpBadgeText}
+          </span>
+        )}
       </div>
       <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 font-mono-num text-[11px] text-slate-600">
-        <span>Price:</span>
+        <span>Listed price:</span>
         <span className="text-right font-semibold text-slate-900">{formatLkr(row.price_lkr)}</span>
-        <span>Score:</span>
+        {row.fair_price_low_lkr != null && row.fair_price_high_lkr != null && (
+          <>
+            <span>Expected range:</span>
+            <span className="text-right font-semibold text-blue-700">
+              {formatLkr(row.fair_price_low_lkr)}–{formatLkr(row.fair_price_high_lkr)}
+            </span>
+          </>
+        )}
+        {row.price_gap_pct != null && (
+          <>
+            <span>Fair-price gap:</span>
+            <span
+              className={`text-right font-semibold ${
+                row.price_label === 'good_deal'
+                  ? 'text-emerald-700'
+                  : row.price_label === 'overpriced'
+                    ? 'text-amber-700'
+                    : 'text-slate-700'
+              }`}
+            >
+              {row.price_gap_pct > 0 ? '+' : ''}
+              {row.price_gap_pct.toFixed(1)}%
+            </span>
+          </>
+        )}
+        <span>Benchmark score:</span>
         <span className="text-right font-semibold text-slate-900">{Math.round(row.score)}</span>
         <span>Percentile / Tier:</span>
         <span className="text-right">
           {row.percentile != null ? `P${Math.round(row.percentile)}` : '—'} ({row.tier_label})
         </span>
-        <span>Value z-score:</span>
-        <span className="text-right">{row.z_score != null ? `${row.z_score > 0 ? '+' : ''}${row.z_score.toFixed(2)}σ` : '—'}</span>
       </div>
     </div>
   );
 }
 
-export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
-  const [selectedMetric, setSelectedMetric] = useState<MetricKey>('gpu_gaming');
+export function AutoChartsPanel({ request }: AutoChartsPanelProps) {
+  const [selectedView, setSelectedView] = useState<ValueViewKey>('gpu_gaming');
   const [paretoCache, setParetoCache] = useState<Partial<Record<MetricKey, ParetoResponse>>>({});
   const [paretoLoading, setParetoLoading] = useState(false);
   const [paretoError, setParetoError] = useState<string | null>(null);
@@ -114,9 +241,13 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
   const [sensitivityLoading, setSensitivityLoading] = useState(false);
   const [sensitivityError, setSensitivityError] = useState<string | null>(null);
 
-  const [shopPrices, setShopPrices] = useState<ShopPricesResponse | null>(null);
-  const [shopPricesLoading, setShopPricesLoading] = useState(false);
-  const [shopSlotFilter, setShopSlotFilter] = useState<string>('all');
+  const [fairCache, setFairCache] = useState<Partial<Record<Slot, FairPricesResponse>>>({});
+  const [fairLoading, setFairLoading] = useState(false);
+  const [fairError, setFairError] = useState<string | null>(null);
+
+  const activeMetric: MetricKey | null = isMetricView(selectedView) ? selectedView : null;
+  const activeFairSlot: Slot = slotForView(selectedView);
+  const isGateInspectView = GATE_INSPECT_SLOTS.some((s) => s.key === selectedView);
 
   const reqSignature = JSON.stringify({
     uses: request.uses,
@@ -130,20 +261,22 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
     budget_lkr: request.budget_lkr,
   });
 
-  // Load Pareto data per selected metric (cached per metric)
+  // Load Pareto data when a CPU/GPU performance view is active (cached per metric)
   useEffect(() => {
-    if (paretoCache[selectedMetric]) return;
+    if (!activeMetric || paretoCache[activeMetric]) return;
     let cancelled = false;
     setParetoLoading(true);
     setParetoError(null);
-    getAnalyticsPareto(selectedMetric)
+    getAnalyticsPareto(activeMetric)
       .then((res) => {
         if (!cancelled) {
-          setParetoCache((prev) => ({ ...prev, [selectedMetric]: res }));
+          setParetoCache((prev) => ({ ...prev, [activeMetric]: res }));
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) setParetoError(err instanceof Error ? err.message : 'Failed to load Pareto data.');
+        if (!cancelled) {
+          setParetoError(err instanceof Error ? err.message : 'Failed to load Pareto data.');
+        }
       })
       .finally(() => {
         if (!cancelled) setParetoLoading(false);
@@ -151,27 +284,32 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [selectedMetric, paretoCache]);
+  }, [activeMetric, paretoCache]);
 
-  // Load paired shop prices once
+  // Load Model A Fair Price data for the active view's slot (cached per slot)
   useEffect(() => {
-    if (shopPrices) return;
+    if (fairCache[activeFairSlot]) return;
     let cancelled = false;
-    setShopPricesLoading(true);
-    getAnalyticsShopPrices()
+    setFairLoading(true);
+    setFairError(null);
+    getAnalyticsFairPrices(activeFairSlot)
       .then((res) => {
-        if (!cancelled) setShopPrices(res);
+        if (!cancelled) {
+          setFairCache((prev) => ({ ...prev, [activeFairSlot]: res }));
+        }
       })
-      .catch(() => {
-        // Handled gracefully in UI
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setFairError(err instanceof Error ? err.message : 'Failed to load fair-price data.');
+        }
       })
       .finally(() => {
-        if (!cancelled) setShopPricesLoading(false);
+        if (!cancelled) setFairLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [shopPrices]);
+  }, [activeFairSlot, fairCache]);
 
   const handleRunSensitivity = async () => {
     setSensitivityLoading(true);
@@ -187,156 +325,149 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
     }
   };
 
-  // 1. Budget Split data
-  const budgetSplitData = useMemo(() => {
-    const total = Math.max(1, build.total_price_lkr);
-    return [...build.parts]
-      .sort((a, b) => b.price_lkr - a.price_lkr)
-      .map((p) => ({
-        slot: p.slot_label,
-        name: p.name,
-        price_lkr: p.price_lkr,
-        share_pct: Number(((100 * p.price_lkr) / total).toFixed(1)),
-      }));
-  }, [build]);
+  // 1. Unified CPU/GPU Pareto + Model A Fair Price join (strictly separate CPU/GPU scales, positive prices)
+  const activePareto = activeMetric ? (paretoCache[activeMetric] ?? null) : null;
+  const activeFairPrices = fairCache[activeFairSlot] ?? null;
 
-  // 2. Pareto chart data (strictly separate CPU or GPU metric, positive prices only)
-  const activePareto = paretoCache[selectedMetric] ?? null;
-  const paretoChartData: ParetoChartDatum[] = useMemo(() => {
-    if (!activePareto) return [];
-    return activePareto.rows
+  const { unifiedChartData, hasModelALabels, bestValueDeals } = useMemo(() => {
+    if (!activePareto) {
+      return {
+        unifiedChartData: [] as UnifiedValueDatum[],
+        hasModelALabels: false,
+        bestValueDeals: [] as UnifiedValueDatum[],
+      };
+    }
+
+    const byNameShop = new Map<string, FairPricePointDto>();
+    const byNameCheapest = new Map<string, FairPricePointDto>();
+
+    if (activeFairPrices && activeFairPrices.gate_passed) {
+      for (const fp of activeFairPrices.rows) {
+        const norm = normalizeName(fp.name);
+        byNameShop.set(`${norm}::${fp.shop}`, fp);
+        const existing = byNameCheapest.get(norm);
+        if (!existing || fp.price_lkr < existing.price_lkr) {
+          byNameCheapest.set(norm, fp);
+        }
+      }
+    }
+
+    let matchedAny = false;
+    const rows: UnifiedValueDatum[] = activePareto.rows
       .filter((r) => r.price_lkr > 0 && r.score != null)
       .sort((a, b) => a.price_lkr - b.price_lkr)
-      .map((r) => ({
-        ...r,
-        frontier_score: r.is_pareto ? r.score : null,
-        gem_score: r.value_label === 'Undervalued Gem' ? r.score : null,
-        fair_score: r.value_label === 'Fair Value' ? r.score : null,
-        outlier_score: r.value_label === 'Overpriced Outlier' ? r.score : null,
-      }));
-  }, [activePareto]);
+      .map((r) => {
+        const norm = normalizeName(r.name);
+        const fp = byNameShop.get(`${norm}::${r.shop}`) ?? byNameCheapest.get(norm) ?? null;
+        if (fp) matchedAny = true;
+        const lbl = fp?.price_label ?? null;
+        return {
+          ...r,
+          frontier_score: r.is_pareto ? r.score : null,
+          deal_score: lbl === 'good_deal' ? r.score : null,
+          fair_score: lbl === 'fair' ? r.score : null,
+          over_score: lbl === 'overpriced' ? r.score : null,
+          neutral_score: lbl === null ? r.score : null,
+          fair_price_lkr: fp?.fair_price_lkr ?? null,
+          fair_price_low_lkr: fp?.fair_price_low_lkr ?? null,
+          fair_price_high_lkr: fp?.fair_price_high_lkr ?? null,
+          price_gap_pct: fp?.price_gap_pct ?? null,
+          price_label: lbl,
+        };
+      });
 
-  // 4. Shop Price Comparison stats & top-15 difference bars
-  const shopPriceSummary = useMemo(() => {
-    if (!shopPrices) return null;
-    const filtered =
-      shopSlotFilter === 'all'
-        ? shopPrices.rows
-        : shopPrices.rows.filter((r) => r.slot === shopSlotFilter);
-    const identicalCount = filtered.filter((r) => r.cheaper_shop === 'identical').length;
-    const shopACheaper = filtered.filter((r) => r.cheaper_shop === 'shop_a').length;
-    const shopBCheaper = filtered.filter((r) => r.cheaper_shop === 'shop_b').length;
-    const flaggedCount = filtered.filter((r) => r.price_flag).length;
-    const topDiffs = [...filtered]
-      .filter((r) => r.diff_lkr !== 0)
-      .sort((a, b) => Math.abs(b.diff_lkr) - Math.abs(a.diff_lkr))
-      .slice(0, 14)
+    const goodDeals = rows
+      .filter((r) => r.price_label === 'good_deal')
+      .sort((a, b) => (a.price_gap_pct ?? 0) - (b.price_gap_pct ?? 0));
+
+    return {
+      unifiedChartData: rows,
+      hasModelALabels: matchedAny,
+      bestValueDeals: goodDeals,
+    };
+  }, [activePareto, activeFairPrices]);
+
+  // RAM (and specs-only) fair-price scatter data
+  const ramFairChartData: FairPriceChartDatum[] = useMemo(() => {
+    if (selectedView !== 'ram' || !activeFairPrices || !activeFairPrices.gate_passed) return [];
+    return activeFairPrices.rows
+      .filter((r) => r.price_lkr > 0 && r.fair_price_lkr > 0)
+      .sort((a, b) => a.fair_price_lkr - b.fair_price_lkr)
       .map((r) => ({
         ...r,
-        short_name: r.name.length > 34 ? `${r.name.slice(0, 32)}…` : r.name,
+        diag_lkr: r.fair_price_lkr,
+        deal_price: r.price_label === 'good_deal' ? r.price_lkr : null,
+        fair_point_price: r.price_label === 'fair' ? r.price_lkr : null,
+        over_price: r.price_label === 'overpriced' ? r.price_lkr : null,
       }));
-    const slots = Array.from(new Set(shopPrices.rows.map((r) => r.slot)));
-    return {
-      total: filtered.length,
-      identicalCount,
-      identicalPct: filtered.length ? ((100 * identicalCount) / filtered.length).toFixed(1) : '0.0',
-      shopACheaper,
-      shopBCheaper,
-      flaggedCount,
-      topDiffs,
-      slots,
-    };
-  }, [shopPrices, shopSlotFilter]);
+  }, [selectedView, activeFairPrices]);
+
+  const ramGoodDeals = useMemo(() => {
+    if (selectedView !== 'ram' || !activeFairPrices || !activeFairPrices.gate_passed) return [];
+    return [...activeFairPrices.rows]
+      .filter((r) => r.price_label === 'good_deal')
+      .sort((a, b) => a.price_gap_pct - b.price_gap_pct);
+  }, [selectedView, activeFairPrices]);
 
   const sensitivityStale = sensitivity !== null && sensitivitySig !== reqSignature;
 
+  const valueCountBadge = (() => {
+    if (activeMetric && activePareto) {
+      return `n = ${activePareto.count} stocked ${activePareto.category.toUpperCase()}s`;
+    }
+    if (selectedView === 'ram' && activeFairPrices) {
+      return activeFairPrices.gate_passed
+        ? `n = ${activeFairPrices.count} RAM listings`
+        : 'Gate not met';
+    }
+    if (isGateInspectView && activeFairPrices) {
+      return activeFairPrices.gate_passed
+        ? `n = ${activeFairPrices.count} listings`
+        : 'Gate not met';
+    }
+    return null;
+  })();
+
+  const mandatoryDisclaimer =
+    activeFairPrices?.disclaimer ??
+    "Expected prices are estimated from these two shops' own listings; they are not market prices.";
+
   return (
-    <div className="space-y-6">
-      {/* Chart 1: Budget Split */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Build Budget Split</h3>
-            <p className="text-xs text-slate-500">
-              Cost allocation across the active build in {build.shop_display} (n = {budgetSplitData.length} parts, total {formatLkr(build.total_price_lkr)}).
-            </p>
-          </div>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono-num text-[11px] font-semibold text-slate-600">
-            n = {budgetSplitData.length}
-          </span>
-        </div>
-
-        <div className="mt-4 h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={budgetSplitData}
-              layout="vertical"
-              margin={{ top: 4, right: 24, left: 16, bottom: 4 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
-              <XAxis
-                type="number"
-                tickFormatter={formatLkrShort}
-                tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
-              />
-              <YAxis
-                type="category"
-                dataKey="slot"
-                width={132}
-                tick={{ fontSize: 11, fill: '#334155', fontWeight: 600 }}
-              />
-              <Tooltip
-                content={({ active, payload }) => {
-                  if (!active || !payload?.length) return null;
-                  const d = payload[0]?.payload as (typeof budgetSplitData)[number];
-                  return (
-                    <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg">
-                      <div className="font-bold text-slate-900">{d.slot}</div>
-                      <div className="mt-0.5 text-slate-600">{d.name}</div>
-                      <div className="mt-1.5 font-mono-num font-semibold text-blue-700">
-                        {formatLkr(d.price_lkr)} ({d.share_pct}%)
-                      </div>
-                    </div>
-                  );
-                }}
-              />
-              <Bar dataKey="price_lkr" radius={[0, 6, 6, 0]} fill="#2563EB" barSize={20} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
-      {/* Chart 2: Pareto Efficiency Frontier & Value Outliers */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
+    <div className="grid grid-cols-1 gap-6">
+      {/* Chart 1: Value Frontier (Pareto Efficiency Frontier & Model A Fair Price Outliers) */}
+      <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <Award className="h-4 w-4 text-blue-600" />
               <h3 className="text-sm font-bold text-slate-900">
-                Pareto Efficiency Frontier &amp; Value Outliers
+                Market Value &amp; Fair Price Analysis
               </h3>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
-              Strictly separate CPU &amp; GPU scales (Section 6). Log-linear price–score trend with ±
-              {activePareto?.z_threshold ?? 1.0}σ residual anomaly bands (price snapshot only — no market-trend claims).
+              {activeMetric
+                ? 'Strictly separate CPU & GPU scales (Section 6). Pareto performance-per-rupee frontier coloured by Model A out-of-fold fair-price labels (matching build-card chips).'
+                : selectedView === 'ram'
+                  ? 'Model A hedonic fair-price model for RAM: out-of-fold expected LKR price from specifications vs listed shop price with y = x reference line and 80% conformal band.'
+                  : 'Model A fair-price acceptance gate status for non-passing / small-sample component slots.'}
             </p>
           </div>
-          {activePareto && (
+          {valueCountBadge && (
             <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono-num text-[11px] font-semibold text-slate-600">
-              n = {activePareto.count} stocked {activePareto.category.toUpperCase()}s
+              {valueCountBadge}
             </span>
           )}
         </div>
 
-        {/* Metric selector pills */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        {/* Unified view selector pills + compact gate-transparency dropdown */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {METRIC_OPTIONS.map((opt) => (
             <button
               key={opt.key}
               type="button"
-              onClick={() => setSelectedMetric(opt.key)}
+              onClick={() => setSelectedView(opt.key)}
               className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                selectedMetric === opt.key
+                selectedView === opt.key
                   ? 'border-blue-600 bg-blue-600 text-white'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50'
               }`}
@@ -344,131 +475,352 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
               {opt.label}
             </button>
           ))}
+
+          <span className="mx-0.5 hidden h-5 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => setSelectedView('ram')}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              selectedView === 'ram'
+                ? 'border-blue-600 bg-blue-600 text-white'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50'
+            }`}
+          >
+            RAM (Fair Price)
+          </button>
+
+          <label className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500">
+            <span className="sr-only">Inspect non-passing fair-price slots</span>
+            <select
+              value={isGateInspectView ? selectedView : ''}
+              onChange={(e) => {
+                const val = e.target.value as NonPassingSlot | '';
+                if (val) setSelectedView(val);
+              }}
+              aria-label="Inspect other component slots gate status"
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus:border-blue-500 focus:outline-none ${
+                isGateInspectView
+                  ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+              }`}
+            >
+              <option value="">Other slots (gate status)…</option>
+              {GATE_INSPECT_SLOTS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label} — Fair Price Gate
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
-        {paretoLoading ? (
-          <div className="mt-6 flex h-72 items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-            <span>Computing Pareto frontier &amp; log-linear value residuals…</span>
-          </div>
-        ) : paretoError ? (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-            {paretoError}
-          </div>
-        ) : (
-          <>
-            <div className="mt-4 h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={paretoChartData}
-                  margin={{ top: 12, right: 20, left: 8, bottom: 16 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis
-                    type="number"
-                    dataKey="price_lkr"
-                    domain={['dataMin', 'dataMax']}
-                    tickFormatter={formatLkrShort}
-                    tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
-                    label={{
-                      value: 'Lowest Shop Price (LKR)',
-                      position: 'insideBottom',
-                      offset: -8,
-                      style: { fontSize: 11, fill: '#475569' },
-                    }}
-                  />
-                  <YAxis
-                    type="number"
-                    tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
-                    label={{
-                      value: 'Benchmark Score',
-                      angle: -90,
-                      position: 'insideLeft',
-                      style: { fontSize: 11, fill: '#475569' },
-                    }}
-                  />
-                  <Tooltip content={<ParetoTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                  <Line
-                    name="Pareto Frontier"
-                    type="monotone"
-                    dataKey="frontier_score"
-                    connectNulls
-                    stroke="#2563EB"
-                    strokeWidth={2.25}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    name="Log-Linear Trend"
-                    type="monotone"
-                    dataKey="trend_score"
-                    connectNulls
-                    stroke="#64748B"
-                    strokeWidth={1.5}
-                    strokeDasharray="5 5"
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                  <Scatter name="Undervalued Gem" dataKey="gem_score" fill="#059669" />
-                  <Scatter name="Fair Value" dataKey="fair_score" fill="#3B82F6" />
-                  <Scatter name="Overpriced Outlier" dataKey="outlier_score" fill="#DC2626" />
-                </ComposedChart>
-              </ResponsiveContainer>
+        {/* View A: CPU & GPU Unified Pareto Frontier + Model A Fair Price */}
+        {activeMetric ? (
+          (paretoLoading && !activePareto) || (fairLoading && !activeFairPrices) ? (
+            <div className="mt-6 flex h-72 items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+              <span>Loading Pareto frontier &amp; Model A fair-price evaluations…</span>
             </div>
-
-            {/* Compact Top Undervalued Gems Table */}
-            {activePareto && activePareto.top_gems.length > 0 && (
-              <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-                  <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Top Undervalued Gems ({activePareto.top_gems.length})</span>
-                </div>
-                <div className="mt-2 overflow-x-auto">
-                  <table className="min-w-full text-left text-xs">
-                    <thead className="border-b border-emerald-200/70 text-[11px] text-emerald-900/70">
-                      <tr>
-                        <th className="py-1.5 pr-3">Product</th>
-                        <th className="py-1.5 pr-3">Shop</th>
-                        <th className="py-1.5 pr-3 text-right">Price</th>
-                        <th className="py-1.5 pr-3 text-right">Score</th>
-                        <th className="py-1.5 text-right">Residual z</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-emerald-100">
-                      {activePareto.top_gems.slice(0, 6).map((g) => (
-                        <tr key={`${g.name}-${g.shop}`}>
-                          <td className="py-1.5 pr-3 font-medium text-slate-900">
-                            {g.name}
-                            {g.is_pareto && (
-                              <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">
-                                Pareto
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-1.5 pr-3 text-slate-600">{g.shop_display}</td>
-                          <td className="py-1.5 pr-3 text-right font-mono-num text-slate-800">
-                            {formatLkr(g.price_lkr)}
-                          </td>
-                          <td className="py-1.5 pr-3 text-right font-mono-num font-semibold text-slate-900">
-                            {Math.round(g.score)}
-                          </td>
-                          <td className="py-1.5 text-right font-mono-num font-semibold text-emerald-700">
-                            +{g.z_score?.toFixed(2)}σ
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          ) : paretoError ? (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              {paretoError}
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 overflow-x-auto">
+                <div className="h-80 min-w-[340px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={unifiedChartData}
+                    margin={{ top: 12, right: 20, left: 8, bottom: 16 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis
+                      type="number"
+                      dataKey="price_lkr"
+                      domain={['dataMin', 'dataMax']}
+                      tickFormatter={formatLkrShort}
+                      tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
+                      label={{
+                        value: 'Lowest Shop Price (LKR)',
+                        position: 'insideBottom',
+                        offset: -8,
+                        style: { fontSize: 11, fill: '#475569' },
+                      }}
+                    />
+                    <YAxis
+                      type="number"
+                      tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
+                      label={{
+                        value: 'Benchmark Score',
+                        angle: -90,
+                        position: 'insideLeft',
+                        style: { fontSize: 11, fill: '#475569' },
+                      }}
+                    />
+                    <Tooltip content={<UnifiedValueTooltip />} />
+                    <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+                    <Line
+                      name="Pareto Frontier"
+                      type="monotone"
+                      dataKey="frontier_score"
+                      connectNulls
+                      stroke="#2563EB"
+                      strokeWidth={2.25}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    {hasModelALabels ? (
+                      <>
+                        <Scatter name="Good deal" dataKey="deal_score" fill="#059669" />
+                        <Scatter name="Fair price" dataKey="fair_score" fill="#3B82F6" />
+                        <Scatter name="Above expected" dataKey="over_score" fill="#D97706" />
+                      </>
+                    ) : (
+                      <Scatter name="Stocked part" dataKey="neutral_score" fill="#3B82F6" />
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
                 </div>
               </div>
-            )}
-          </>
+
+              {/* Compact Best Value Deals Table (Model A Good Deals & Pareto Optimal) */}
+              {bestValueDeals.length > 0 && (
+                <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>
+                      Best Value Deals (Model A Good Deals &amp; Pareto Optimal — {bestValueDeals.length})
+                    </span>
+                  </div>
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="min-w-full text-left text-xs">
+                      <thead className="border-b border-emerald-200/70 text-[11px] text-emerald-900/70">
+                        <tr>
+                          <th className="py-1.5 pr-3">Product</th>
+                          <th className="py-1.5 pr-3">Shop</th>
+                          <th className="py-1.5 pr-3 text-right">Listed Price</th>
+                          <th className="py-1.5 pr-3 text-right">Expected Range</th>
+                          <th className="py-1.5 pr-3 text-right">Gap %</th>
+                          <th className="py-1.5 text-right">Score</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-emerald-100">
+                        {bestValueDeals.slice(0, 8).map((g) => (
+                          <tr key={`${g.name}-${g.shop}`}>
+                            <td className="py-1.5 pr-3 font-medium text-slate-900">
+                              {g.name}
+                              {g.is_pareto && (
+                                <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">
+                                  Pareto Optimal
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-1.5 pr-3 text-slate-600 whitespace-nowrap">
+                              {g.shop_display}
+                            </td>
+                            <td className="py-1.5 pr-3 text-right font-mono-num text-slate-900 whitespace-nowrap">
+                              {formatLkr(g.price_lkr)}
+                            </td>
+                            <td className="py-1.5 pr-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
+                              {g.fair_price_low_lkr != null && g.fair_price_high_lkr != null
+                                ? `${formatLkr(g.fair_price_low_lkr)}–${formatLkr(g.fair_price_high_lkr)}`
+                                : '—'}
+                            </td>
+                            <td className="py-1.5 pr-3 text-right font-mono-num font-semibold text-emerald-700 whitespace-nowrap">
+                              {g.price_gap_pct != null
+                                ? `${g.price_gap_pct > 0 ? '+' : ''}${g.price_gap_pct.toFixed(1)}%`
+                                : '—'}
+                            </td>
+                            <td className="py-1.5 text-right font-mono-num font-semibold text-slate-900">
+                              {Math.round(g.score)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              <p className="mt-3 text-[11px] text-slate-500">{mandatoryDisclaimer}</p>
+            </>
+          )
+        ) : selectedView === 'ram' ? (
+          /* View B: RAM Specs-Only Model A Fair Price Scatter */
+          fairLoading && !activeFairPrices ? (
+            <div className="mt-6 flex h-72 items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+              <span>Loading RAM fair-price model…</span>
+            </div>
+          ) : fairError ? (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800">
+              {fairError}
+            </div>
+          ) : activeFairPrices && (!activeFairPrices.gate_passed || ramFairChartData.length === 0) ? (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-xs text-amber-950">
+              <div className="font-bold">
+                {activeFairPrices.message ??
+                  'Not enough data to estimate a fair price for this part type.'}
+              </div>
+              <p className="mt-2 text-[11px] text-amber-900/90">{mandatoryDisclaimer}</p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 overflow-x-auto">
+                <div className="h-80 min-w-[340px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={ramFairChartData}
+                    margin={{ top: 12, right: 24, left: 10, bottom: 20 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis
+                      type="number"
+                      dataKey="fair_price_lkr"
+                      name="Expected Price"
+                      domain={['auto', 'auto']}
+                      tickFormatter={(v: number) => formatLkrShort(v)}
+                      tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
+                      label={{
+                        value: 'Expected Price for Specs (LKR)',
+                        position: 'insideBottom',
+                        offset: -10,
+                        style: { fontSize: 11, fill: '#64748B' },
+                      }}
+                    />
+                    <YAxis
+                      type="number"
+                      domain={['auto', 'auto']}
+                      tickFormatter={(v: number) => formatLkrShort(v)}
+                      tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
+                      width={76}
+                    />
+                    <Tooltip content={<FairPriceTooltip />} />
+                    <Legend wrapperStyle={{ fontSize: 11, paddingTop: 10 }} />
+                    <Line
+                      type="monotone"
+                      dataKey="fair_price_high_lkr"
+                      name="80% Expected Band (Upper)"
+                      stroke="#94A3B8"
+                      strokeDasharray="4 4"
+                      strokeWidth={1.3}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="fair_price_low_lkr"
+                      name="80% Expected Band (Lower)"
+                      stroke="#94A3B8"
+                      strokeDasharray="4 4"
+                      strokeWidth={1.3}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="diag_lkr"
+                      name="y = x (Listed = Expected)"
+                      stroke="#2563EB"
+                      strokeWidth={1.8}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Scatter name="Good deal" dataKey="deal_price" fill="#059669" />
+                    <Scatter name="Fair price" dataKey="fair_point_price" fill="#3B82F6" />
+                    <Scatter name="Above expected" dataKey="over_price" fill="#D97706" />
+                  </ComposedChart>
+                </ResponsiveContainer>
+                </div>
+              </div>
+
+              {ramGoodDeals.length > 0 && (
+                <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Best Value RAM Deals (Model A Good Deals — {ramGoodDeals.length})</span>
+                  </div>
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="min-w-full text-left text-xs">
+                      <thead className="border-b border-emerald-200/70 text-[11px] text-emerald-900/70">
+                        <tr>
+                          <th className="py-1.5 pr-3">RAM Kit</th>
+                          <th className="py-1.5 pr-3">Shop</th>
+                          <th className="py-1.5 pr-3 text-right">Listed Price</th>
+                          <th className="py-1.5 pr-3 text-right">Expected Range</th>
+                          <th className="py-1.5 text-right">Gap %</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-emerald-100">
+                        {ramGoodDeals.slice(0, 6).map((g) => (
+                          <tr key={g.part_id}>
+                            <td className="py-1.5 pr-3 font-medium text-slate-900">{g.name}</td>
+                            <td className="py-1.5 pr-3 text-slate-600 whitespace-nowrap">
+                              {g.shop_display}
+                            </td>
+                            <td className="py-1.5 pr-3 text-right font-mono-num text-slate-900 whitespace-nowrap">
+                              {formatLkr(g.price_lkr)}
+                            </td>
+                            <td className="py-1.5 pr-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
+                              {formatLkr(g.fair_price_low_lkr)}–{formatLkr(g.fair_price_high_lkr)}
+                            </td>
+                            <td className="py-1.5 text-right font-mono-num font-semibold text-emerald-700 whitespace-nowrap">
+                              {g.price_gap_pct > 0 ? '+' : ''}
+                              {g.price_gap_pct.toFixed(1)}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              <p className="mt-3 text-[11px] text-slate-500">{mandatoryDisclaimer}</p>
+            </>
+          )
+        ) : (
+          /* View C: Compact Gate-Transparency Notice for Non-Passing / Skipped Slots */
+          fairLoading && !activeFairPrices ? (
+            <div className="mt-6 flex h-44 items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+              <span>Checking Model A gate status…</span>
+            </div>
+          ) : fairError ? (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800">
+              {fairError}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-5 text-xs text-amber-950">
+              <div className="font-bold">
+                {activeFairPrices?.message ??
+                  'Not enough data to estimate a fair price for this part type.'}
+              </div>
+              {activeFairPrices?.gate && (
+                <p className="mt-1.5 font-mono-num text-[11px] text-amber-900">
+                  {activeFairPrices.gate.skipped
+                    ? `Skipped: ${activeFairPrices.gate.skip_reason} (n = ${activeFairPrices.gate.n_train} unified products).`
+                    : `Gate not met: ${activeFairPrices.gate.chosen_model ?? 'model'} CV MAPE ${
+                        activeFairPrices.gate.mape_mean?.toFixed(1) ?? '—'
+                      }% (required ≤ 15.0%), MAE gain +${
+                        activeFairPrices.gate.mae_gain_pct?.toFixed(1) ?? '—'
+                      }%, Log R² ${
+                        activeFairPrices.gate.log_r2_mean != null
+                          ? activeFairPrices.gate.log_r2_mean.toFixed(3)
+                          : '—'
+                      }, n = ${activeFairPrices.gate.n_train} unified products.`}
+                </p>
+              )}
+              <p className="mt-2.5 text-[11px] text-amber-900/80">{mandatoryDisclaimer}</p>
+            </div>
+          )
         )}
       </section>
 
-      {/* Chart 3: On-Demand Live Budget Sensitivity & Diminishing Returns ("Sweet Spot") */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
+      {/* Chart 2: On-Demand Live Budget Sensitivity & Diminishing Returns ("Sweet Spot") */}
+      <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -538,7 +890,8 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
               </div>
             )}
 
-            <div className="h-72 w-full">
+            <div className="overflow-x-auto">
+              <div className="h-72 min-w-[320px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
                   data={sensitivity.points}
@@ -618,6 +971,7 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
                   )}
                 </LineChart>
               </ResponsiveContainer>
+              </div>
             </div>
 
             {/* Hardware Upgrade Transitions Table */}
@@ -668,160 +1022,6 @@ export function AutoChartsPanel({ build, request }: AutoChartsPanelProps) {
           <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
             Click <strong>Run Budget Sensitivity Analysis</strong> above to compute diminishing returns across budget tiers on demand (kept on-demand so initial Auto Build stays instant).
           </div>
-        )}
-      </section>
-
-      {/* Chart 4: Paired Shop Price Comparison */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Shop Price Comparison ({shopPrices?.shop_a_display ?? 'Gamestreet'} vs.{' '}
-              {shopPrices?.shop_b_display ?? 'MSK Computers'})
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Paired by normalised product name across identical stocked SKUs (positive bars = cheaper at{' '}
-              {shopPrices?.shop_a_display ?? 'Gamestreet'}, negative = cheaper at{' '}
-              {shopPrices?.shop_b_display ?? 'MSK Computers'}).
-            </p>
-          </div>
-          {shopPriceSummary && (
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono-num text-[11px] font-semibold text-slate-600">
-              n = {shopPriceSummary.total} paired SKUs
-            </span>
-          )}
-        </div>
-
-        {shopPricesLoading || !shopPriceSummary ? (
-          <div className="mt-6 flex h-56 items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-            <span>Loading paired shop prices…</span>
-          </div>
-        ) : (
-          <>
-            {/* Summary chips (Section 6: report identical-price share & sample count) */}
-            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">Identical Price</div>
-                <div className="mt-0.5 font-mono-num font-bold text-slate-900">
-                  {shopPriceSummary.identicalCount} ({shopPriceSummary.identicalPct}%)
-                </div>
-              </div>
-              <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-2.5">
-                <div className="text-[11px] text-emerald-800">
-                  Cheaper at {shopPrices?.shop_a_display}
-                </div>
-                <div className="mt-0.5 font-mono-num font-bold text-emerald-700">
-                  {shopPriceSummary.shopACheaper} SKUs
-                </div>
-              </div>
-              <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-2.5">
-                <div className="text-[11px] text-blue-800">
-                  Cheaper at {shopPrices?.shop_b_display}
-                </div>
-                <div className="mt-0.5 font-mono-num font-bold text-blue-700">
-                  {shopPriceSummary.shopBCheaper} SKUs
-                </div>
-              </div>
-              <div className="rounded-lg border border-amber-200/80 bg-amber-50/40 p-2.5">
-                <div className="text-[11px] text-amber-800">
-                  Flagged (&gt;{shopPrices?.flag_pct_threshold ?? 8}% gap)
-                </div>
-                <div className="mt-0.5 font-mono-num font-bold text-amber-700">
-                  {shopPriceSummary.flaggedCount} SKUs
-                </div>
-              </div>
-            </div>
-
-            {/* Category filter pills */}
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShopSlotFilter('all')}
-                className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
-                  shopSlotFilter === 'all'
-                    ? 'border-blue-600 bg-blue-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                All ({shopPrices?.count})
-              </button>
-              {shopPriceSummary.slots.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setShopSlotFilter(s)}
-                  className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold uppercase transition ${
-                    shopSlotFilter === s
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-
-            {shopPriceSummary.topDiffs.length > 0 ? (
-              <div className="mt-4 h-80 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={shopPriceSummary.topDiffs}
-                    layout="vertical"
-                    margin={{ top: 4, right: 24, left: 16, bottom: 4 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
-                    <XAxis
-                      type="number"
-                      tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${formatLkrShort(v)}`}
-                      tick={{ fontSize: 11, fill: '#64748B', fontFamily: 'JetBrains Mono' }}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="short_name"
-                      width={195}
-                      tick={{ fontSize: 10, fill: '#334155' }}
-                    />
-                    <ReferenceLine x={0} stroke="#94A3B8" />
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        const r = payload[0]?.payload as (typeof shopPriceSummary.topDiffs)[number];
-                        return (
-                          <div className="max-w-xs rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg">
-                            <div className="font-bold text-slate-900">{r.name}</div>
-                            <div className="mt-1.5 space-y-0.5 font-mono-num text-[11px]">
-                              <div>
-                                {shopPrices?.shop_a_display}: <strong>{formatLkr(r.price_a_lkr)}</strong>
-                              </div>
-                              <div>
-                                {shopPrices?.shop_b_display}: <strong>{formatLkr(r.price_b_lkr)}</strong>
-                              </div>
-                              <div className="pt-1 font-semibold text-blue-700">
-                                Cheaper: {r.cheaper_shop_display} ({r.abs_pct_diff.toFixed(1)}%)
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Bar dataKey="diff_lkr" radius={[4, 4, 4, 4]} barSize={16}>
-                      {shopPriceSummary.topDiffs.map((entry) => (
-                        <Cell
-                          key={entry.name}
-                          fill={entry.diff_lkr > 0 ? '#059669' : '#2563EB'}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
-                All paired items in this slot have identical prices across both shops.
-              </div>
-            )}
-          </>
         )}
       </section>
     </div>

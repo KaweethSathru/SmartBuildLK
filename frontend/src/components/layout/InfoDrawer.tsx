@@ -129,6 +129,169 @@ export function InfoDrawer({ activeTab, onClose, onSwitchTab, meta }: InfoDrawer
                   </tbody>
                 </table>
               </div>
+
+              {/* Per-Shop & Metric Benchmark Provenance Coverage (v3.6 Section 24.1.10) */}
+              {meta.metric_coverage && meta.metric_coverage.length > 0 && (
+                <div className="mt-6">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Benchmark Provenance Coverage (Per Shop &amp; Metric)
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Breakdown of measured, modelled, ML-3 estimated, proxy, and missing benchmark scores.
+                  </p>
+                  <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                      <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2">Shop</th>
+                          <th className="px-3 py-2">Metric</th>
+                          <th className="px-2.5 py-2 text-right">Measured</th>
+                          <th className="px-2.5 py-2 text-right">Modelled</th>
+                          <th className="px-2.5 py-2 text-right">Estimated</th>
+                          <th className="px-2.5 py-2 text-right">Proxy</th>
+                          <th className="px-2.5 py-2 text-right">Missing</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white font-mono-num">
+                        {meta.metric_coverage.map((m) => (
+                          <tr key={`${m.shop}-${m.metric}`} className="hover:bg-slate-50/80">
+                            <td className="px-3 py-2 font-sans font-medium text-slate-800 whitespace-nowrap">
+                              {m.shop}
+                            </td>
+                            <td className="px-3 py-2 text-slate-700">{m.metric}</td>
+                            <td className="px-2.5 py-2 text-right text-emerald-700">{m.measured}</td>
+                            <td className="px-2.5 py-2 text-right text-blue-700">{m.modelled}</td>
+                            <td className="px-2.5 py-2 text-right">
+                              <span
+                                className={
+                                  m.estimated > 0
+                                    ? 'rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900'
+                                    : 'text-slate-400'
+                                }
+                              >
+                                {m.estimated}
+                              </span>
+                            </td>
+                            <td className="px-2.5 py-2 text-right text-slate-500">{m.proxy}</td>
+                            <td className="px-2.5 py-2 text-right text-slate-500">{m.missing}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* ML-3 Acceptance Gate Status */}
+              {meta.ml3_gates && meta.ml3_gates.length > 0 && (
+                <div className="mt-6">
+                  <h3 className="text-sm font-bold text-slate-900">ML-3 Model Acceptance Gates</h3>
+                  <div className="mt-3 space-y-2.5">
+                    {meta.ml3_gates.map((g) => (
+                      <div
+                        key={`${g.metric}-${g.snapshot_id}`}
+                        className={`rounded-xl border p-3.5 text-xs ${
+                          g.gate_passed
+                            ? 'border-emerald-200 bg-emerald-50/50'
+                            : 'border-amber-200 bg-amber-50/50'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="font-mono-num font-bold text-slate-900">
+                            {g.metric}{' '}
+                            <span className="font-sans font-normal text-slate-500">
+                              ({g.chosen_model}, n={g.n_train_all})
+                            </span>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              g.gate_passed
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-200 text-amber-900'
+                            }`}
+                          >
+                            {g.gate_passed ? 'GATE PASSED — ACTIVE' : 'GATE FAILED — NOT APPLIED'}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono-num text-[11px] text-slate-700">
+                          <span>Newest-gen R²: {g.newgen_r2 != null ? g.newgen_r2.toFixed(4) : '—'}</span>
+                          <span>MAE: {g.newgen_mae != null ? g.newgen_mae.toFixed(2) : '—'}</span>
+                          <span>MAPE: {g.newgen_mape != null ? `${g.newgen_mape.toFixed(2)}%` : '—'}</span>
+                          {g.conformal_q != null && <span>80% Conformal q: ±{g.conformal_q.toFixed(1)}</span>}
+                        </div>
+                        {g.gate_reasons.length > 0 && (
+                          <div className="mt-1 text-[11px] text-amber-900">
+                            Reason: {g.gate_reasons.join('; ')}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Model A — Fair Price Acceptance Gates (v3.6 Section 24.2) */}
+              {meta.price_model_gates && meta.price_model_gates.length > 0 && (
+                <div className="mt-6">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Model A — Fair Price Acceptance Gates (Per Slot)
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {meta.fair_price_disclaimer ??
+                      'Expected prices are estimated from these two shops’ own listings; they are not market prices.'}
+                  </p>
+                  <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                      <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2">Slot</th>
+                          <th className="px-2.5 py-2 text-right">n</th>
+                          <th className="px-2.5 py-2">Model</th>
+                          <th className="px-2.5 py-2 text-right">MAPE</th>
+                          <th className="px-2.5 py-2 text-right">MAE Gain</th>
+                          <th className="px-2.5 py-2 text-right">Log R²</th>
+                          <th className="px-3 py-2">Gate</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white font-mono-num">
+                        {meta.price_model_gates.map((g) => (
+                          <tr key={g.slot} className="hover:bg-slate-50/80">
+                            <td className="px-3 py-2 font-sans font-semibold uppercase text-slate-800">
+                              {g.slot}
+                            </td>
+                            <td className="px-2.5 py-2 text-right text-slate-600">{g.n_train}</td>
+                            <td className="px-2.5 py-2 font-sans text-slate-600">
+                              {g.skipped ? '—' : (g.chosen_model ?? '—')}
+                            </td>
+                            <td className="px-2.5 py-2 text-right text-slate-700">
+                              {g.mape_mean != null ? `${g.mape_mean.toFixed(1)}%` : '—'}
+                            </td>
+                            <td className="px-2.5 py-2 text-right text-slate-700">
+                              {g.mae_gain_pct != null ? `+${g.mae_gain_pct.toFixed(1)}%` : '—'}
+                            </td>
+                            <td className="px-2.5 py-2 text-right text-slate-700">
+                              {g.log_r2_mean != null ? g.log_r2_mean.toFixed(3) : '—'}
+                            </td>
+                            <td className="px-3 py-2 font-sans">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  g.gate_passed
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : g.skipped
+                                      ? 'bg-slate-100 text-slate-600'
+                                      : 'bg-amber-100 text-amber-900'
+                                }`}
+                              >
+                                {g.gate_passed ? 'PASS' : g.skipped ? 'SKIPPED' : 'FAIL'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div>

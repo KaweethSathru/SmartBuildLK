@@ -16,6 +16,7 @@ import type {
   BudgetSensitivityResponse,
   CompatiblePartsResponse,
   ExportPayload,
+  FairPricesResponse,
   HealthResponse,
   ManualCatalogueResponse,
   ManualComparePayload,
@@ -28,6 +29,7 @@ import type {
   RecommendationResponse,
   ResolutionOption,
   ShopPricesResponse,
+  Slot,
   StorageMode,
 } from '../types/api';
 
@@ -194,6 +196,11 @@ export function postAnalyticsBudgetSensitivity(
 
 export function getAnalyticsShopPrices(): Promise<ShopPricesResponse> {
   return requestJson<ShopPricesResponse>('/api/analytics/shop-prices');
+}
+
+export function getAnalyticsFairPrices(slot: Slot): Promise<FairPricesResponse> {
+  const params = new URLSearchParams({ slot });
+  return requestJson<FairPricesResponse>('/api/analytics/fair-prices', undefined, params);
 }
 
 // ---------------------------------------------------------------------------

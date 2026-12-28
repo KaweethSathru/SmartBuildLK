@@ -78,10 +78,10 @@ export function TopHeader({
               </button>
             </div>
           ) : (
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              <span>
-                Online &bull; {shopA} &amp; {shopB}
+            <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+              <span className="truncate">
+                Online <span className="hidden sm:inline">&bull; {shopA} &amp; {shopB}</span>
               </span>
             </span>
           )}
@@ -90,17 +90,17 @@ export function TopHeader({
           <button
             type="button"
             onClick={() => onOpenDrawer('coverage')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
           >
-            <Database className="h-3.5 w-3.5" />
+            <Database className="h-3.5 w-3.5 shrink-0" />
             <span>Data Coverage</span>
           </button>
           <button
             type="button"
             onClick={() => onOpenDrawer('guide')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
           >
-            <BookOpen className="h-3.5 w-3.5" />
+            <BookOpen className="h-3.5 w-3.5 shrink-0" />
             <span>Beginner Guide</span>
           </button>
         </div>

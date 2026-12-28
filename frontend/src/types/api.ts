@@ -14,6 +14,7 @@ export type PsuBand = 'green' | 'amber' | 'red' | 'fail';
 export type BalanceLabel = 'balanced' | 'gpu_limits' | 'cpu_limits';
 export type AvailabilityCode = 'both' | 'shop_a' | 'shop_b';
 export type BuildMode = 'auto' | 'manual';
+export type PriceLabel = 'good_deal' | 'fair' | 'overpriced';
 
 export type MetricKey = 'cpu_gaming' | 'cpu_mt' | 'gpu_gaming' | 'gpu_compute';
 
@@ -41,6 +42,7 @@ export interface ImageCoverageSummary {
 export interface HealthResponse {
   status: string;
   data_source: 'real' | 'sample';
+  snapshot_id?: string;
   shop_display_names: ShopDisplayNames;
   catalogue_counts: {
     shop_a: number;
@@ -71,6 +73,58 @@ export interface DataCoverageRow {
   exclusion_reasons: string;
 }
 
+export interface MetricCoverageRow {
+  shop: string;
+  metric: MetricKey;
+  category: 'cpu' | 'gpu';
+  total: number;
+  measured: number;
+  modelled: number;
+  estimated: number;
+  proxy: number;
+  missing: number;
+}
+
+export interface Ml3GateSummaryDto {
+  metric: MetricKey;
+  snapshot_id: string;
+  chosen_model: string;
+  n_train_all: number;
+  gate_passed: boolean;
+  gate_reasons: string[];
+  newgen_r2: number | null;
+  newgen_mae: number | null;
+  newgen_mape: number | null;
+  conformal_q: number | null;
+  bootstrap_coverage_mean: number | null;
+  estimated_rows: number;
+}
+
+export interface PriceModelGateSummaryDto {
+  slot: Slot;
+  snapshot_id: string;
+  skipped: boolean;
+  skip_reason: string | null;
+  n_total: number;
+  n_train: number;
+  n_groups: number;
+  chosen_model: string | null;
+  gate_passed: boolean;
+  gate_reasons: string[];
+  baseline_mae: number | null;
+  mae_mean: number | null;
+  mae_gain_pct: number | null;
+  mape_mean: number | null;
+  mape_sd: number | null;
+  medape_mean: number | null;
+  log_r2_mean: number | null;
+  conformal_q: number | null;
+  approx_half_width_pct: number | null;
+  empirical_coverage_pct: number | null;
+  published_shop_rows: number;
+  label_counts: Record<string, number>;
+}
+
 export interface MetaOptionsResponse {
   data_source: 'real' | 'sample';
   uses: UseOption[];
@@ -87,9 +141,13 @@ export interface MetaOptionsResponse {
   shop_display_names: ShopDisplayNames;
   price_dates: PriceDates;
   power_disclaimer: string;
+  fair_price_disclaimer?: string;
   attributions: string[];
   help_texts: Record<string, string>;
   coverage: DataCoverageRow[];
+  metric_coverage?: MetricCoverageRow[];
+  ml3_gates?: Ml3GateSummaryDto[];
+  price_model_gates?: PriceModelGateSummaryDto[];
 }
 
 // ---------------------------------------------------------------------------
@@ -98,10 +156,13 @@ export interface MetaOptionsResponse {
 export interface MetricDto {
   benchmark_key: string;
   score: number | null;
-  type: 'measured' | 'proxy' | 'estimated';
+  type: 'measured' | 'modelled' | 'estimated' | 'proxy';
   percentile: number | null;
   tier: number | null;
   tier_label: string;
+  est_low?: number | null;
+  est_high?: number | null;
+  est_model?: string | null;
 }
 
 export interface PartDto {
@@ -119,6 +180,11 @@ export interface PartDto {
   metrics: Record<string, MetricDto>;
   image_url: string;
   is_custom_image: boolean;
+  fair_price_lkr?: number | null;
+  fair_price_low_lkr?: number | null;
+  fair_price_high_lkr?: number | null;
+  price_gap_pct?: number | null;
+  price_label?: PriceLabel | null;
 }
 
 export interface RuleResultDto {
@@ -254,6 +320,11 @@ export interface UnifiedShopPriceRef {
   part_id: string;
   price_lkr: number;
   shop_display: string;
+  fair_price_lkr?: number | null;
+  fair_price_low_lkr?: number | null;
+  fair_price_high_lkr?: number | null;
+  price_gap_pct?: number | null;
+  price_label?: PriceLabel | null;
 }
 
 export interface UnifiedPartOptionDto {
@@ -271,6 +342,11 @@ export interface UnifiedPartOptionDto {
   image_url: string;
   is_custom_image: boolean;
   specs: Record<string, unknown>;
+  fair_price_lkr?: number | null;
+  fair_price_low_lkr?: number | null;
+  fair_price_high_lkr?: number | null;
+  price_gap_pct?: number | null;
+  price_label?: PriceLabel | null;
   parts_by_shop: Partial<Record<ShopId, UnifiedShopPriceRef>>;
 }
 
@@ -465,6 +541,41 @@ export interface ShopPricesResponse {
   flag_pct_threshold: number;
   count: number;
   rows: ShopPriceComparisonRowDto[];
+}
+
+export interface FairPricePointDto {
+  part_id: string;
+  shop: ShopId;
+  shop_display: string;
+  name: string;
+  brand: string;
+  price_lkr: number;
+  fair_price_lkr: number;
+  fair_price_low_lkr: number;
+  fair_price_high_lkr: number;
+  price_gap_pct: number;
+  price_label: PriceLabel;
+  model_id: string;
+  price_date: string;
+}
+
+export interface FairPriceSlotSummaryDto {
+  slot: Slot;
+  slot_label: string;
+  gate_passed: boolean;
+  count: number;
+}
+
+export interface FairPricesResponse {
+  slot: Slot;
+  slot_label: string;
+  gate_passed: boolean;
+  gate: PriceModelGateSummaryDto | null;
+  message: string | null;
+  disclaimer: string;
+  count: number;
+  rows: FairPricePointDto[];
+  available_slots: FairPriceSlotSummaryDto[];
 }
 
 // ---------------------------------------------------------------------------

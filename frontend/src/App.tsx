@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
   getHealth,
@@ -9,8 +9,6 @@ import {
 import { AutoBuildSidebar } from './components/auto/AutoBuildSidebar';
 import { AutoBuildWorkspace } from './components/auto/AutoBuildWorkspace';
 import { AppShell } from './components/layout/AppShell';
-import { ManualBuildSidebar } from './components/manual/ManualBuildSidebar';
-import { ManualBuildWorkspace } from './components/manual/ManualBuildWorkspace';
 import type {
   AutoRequestPayload,
   BudgetListResponse,
@@ -22,6 +20,22 @@ import type {
   ShopId,
   Slot,
 } from './types/api';
+
+const AdminApp = lazy(() => import('./components/admin/AdminApp'));
+const ManualBuildSidebar = lazy(() =>
+  import('./components/manual/ManualBuildSidebar').then((m) => ({
+    default: m.ManualBuildSidebar,
+  })),
+);
+const ManualBuildWorkspace = lazy(() =>
+  import('./components/manual/ManualBuildWorkspace').then((m) => ({
+    default: m.ManualBuildWorkspace,
+  })),
+);
+
+function isAdminPath(): boolean {
+  return typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+}
 
 const DEFAULT_AUTO_FORM: AutoRequestPayload = {
   uses: ['gaming'],
@@ -44,6 +58,7 @@ function snapBudgetToNearest(budgets: number[], preferred: number): number {
 }
 
 export function App() {
+  const [inAdmin, setInAdmin] = useState<boolean>(() => isAdminPath());
   const [mode, setMode] = useState<BuildMode>('auto');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [meta, setMeta] = useState<MetaOptionsResponse | null>(null);
@@ -88,8 +103,27 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void loadBootstrap();
+    const onPopState = () => setInAdmin(isAdminPath());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateTo = useCallback((path: '/admin' | '/') => {
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
+    }
+    setInAdmin(path === '/admin');
+    if (path === '/') {
+      didInitialRecommendRef.current = false;
+      void loadBootstrap();
+    }
   }, [loadBootstrap]);
+
+  useEffect(() => {
+    if (!inAdmin) {
+      void loadBootstrap();
+    }
+  }, [inAdmin, loadBootstrap]);
 
   const runRecommend = useCallback(async (payload: AutoRequestPayload) => {
     setSolving(true);
@@ -192,6 +226,20 @@ export function App() {
     meta?.power_disclaimer ??
     'This is an estimate; short power spikes and PSU quality are not captured.';
 
+  if (inAdmin) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-slate-50 text-xs font-medium text-slate-600">
+            Loading SmartBuildLK Admin Console...
+          </div>
+        }
+      >
+        <AdminApp onBackToBuilder={() => navigateTo('/')} />
+      </Suspense>
+    );
+  }
+
   return (
     <AppShell
       mode={mode}
@@ -201,6 +249,7 @@ export function App() {
       loading={loading}
       error={error}
       onRetry={() => void loadBootstrap()}
+      onOpenAdmin={() => navigateTo('/admin')}
       sidebarSlot={
         mode === 'auto' ? (
           <AutoBuildSidebar
@@ -213,12 +262,21 @@ export function App() {
             onRunAutoBuild={() => void runRecommend(autoForm)}
           />
         ) : (
-          <ManualBuildSidebar
-            smartFilter={manualSmartFilter}
-            onSmartFilterChange={setManualSmartFilter}
-            selectedCount={manualSelectedCount}
-            onReset={handleResetManual}
-          />
+          <Suspense
+            fallback={
+              <div className="space-y-3 animate-pulse">
+                <div className="h-24 rounded-xl bg-slate-800/60" />
+                <div className="h-16 rounded-xl bg-slate-800/40" />
+              </div>
+            }
+          >
+            <ManualBuildSidebar
+              smartFilter={manualSmartFilter}
+              onSmartFilterChange={setManualSmartFilter}
+              selectedCount={manualSelectedCount}
+              onReset={handleResetManual}
+            />
+          </Suspense>
         )
       }
     >
@@ -233,16 +291,26 @@ export function App() {
           onApplyWhatIfBudget={handleApplyWhatIfBudget}
         />
       ) : (
-        <ManualBuildWorkspace
-          smartFilter={manualSmartFilter}
-          selections={manualSelections}
-          onSelectionsChange={setManualSelections}
-          overridesByShop={manualOverrides}
-          onOverridesChange={setManualOverrides}
-          comparison={manualComparison}
-          onComparisonChange={setManualComparison}
-          powerDisclaimer={powerDisclaimer}
-        />
+        <Suspense
+          fallback={
+            <div className="space-y-4 animate-pulse">
+              <div className="h-28 rounded-2xl border border-slate-200 bg-white p-4" />
+              <div className="h-20 rounded-xl border border-slate-200 bg-white" />
+              <div className="h-20 rounded-xl border border-slate-200 bg-white" />
+            </div>
+          }
+        >
+          <ManualBuildWorkspace
+            smartFilter={manualSmartFilter}
+            selections={manualSelections}
+            onSelectionsChange={setManualSelections}
+            overridesByShop={manualOverrides}
+            onOverridesChange={setManualOverrides}
+            comparison={manualComparison}
+            onComparisonChange={setManualComparison}
+            powerDisclaimer={powerDisclaimer}
+          />
+        </Suspense>
       )}
     </AppShell>
   );

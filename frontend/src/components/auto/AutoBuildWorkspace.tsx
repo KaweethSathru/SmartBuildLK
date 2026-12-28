@@ -629,7 +629,15 @@ export function AutoBuildWorkspace({
           ))}
         </div>
 
-        <div className="text-right text-[11px] text-slate-500">{activeResult.mandatory_footer}</div>
+        <div className="space-y-1 text-right text-[11px] text-slate-500">
+          {activeBuild.parts.some((p) => p.price_label != null) && (
+            <div>
+              Expected prices are estimated from these two shops&apos; own listings on{' '}
+              {activeResult.price_date}; they are not market prices.
+            </div>
+          )}
+          <div>{activeResult.mandatory_footer}</div>
+        </div>
       </section>
 
       {/* 6-Tab Diagnostics & Analytics Panel */}

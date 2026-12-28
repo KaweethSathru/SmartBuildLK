@@ -1,10 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import type { BuildMode, HealthResponse, MetaOptionsResponse } from '../../types/api';
 import { AcademicFooter } from './AcademicFooter';
-import { InfoDrawer } from './InfoDrawer';
 import { Sidebar } from './Sidebar';
 import { TopHeader } from './TopHeader';
+
+const InfoDrawer = lazy(() =>
+  import('./InfoDrawer').then((m) => ({ default: m.InfoDrawer })),
+);
 
 interface AppShellProps {
   mode: BuildMode;
@@ -14,6 +17,7 @@ interface AppShellProps {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  onOpenAdmin?: () => void;
   sidebarSlot?: ReactNode;
   children: ReactNode;
 }
@@ -26,6 +30,7 @@ export function AppShell({
   loading,
   error,
   onRetry,
+  onOpenAdmin,
   sidebarSlot,
   children,
 }: AppShellProps) {
@@ -33,7 +38,7 @@ export function AppShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen overflow-x-clip bg-slate-50 text-slate-900">
       <Sidebar
         mode={mode}
         onModeChange={onModeChange}
@@ -89,15 +94,19 @@ export function AppShell({
           {children}
         </main>
 
-        <AcademicFooter health={health} meta={meta} />
+        <AcademicFooter health={health} meta={meta} onOpenAdmin={onOpenAdmin} />
       </div>
 
-      <InfoDrawer
-        activeTab={drawerTab}
-        onClose={() => setDrawerTab(null)}
-        onSwitchTab={(tab) => setDrawerTab(tab)}
-        meta={meta}
-      />
+      {drawerTab !== null && (
+        <Suspense fallback={null}>
+          <InfoDrawer
+            activeTab={drawerTab}
+            onClose={() => setDrawerTab(null)}
+            onSwitchTab={(tab) => setDrawerTab(tab)}
+            meta={meta}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

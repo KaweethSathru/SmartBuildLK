@@ -8,6 +8,31 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (
+              /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)
+            ) {
+              return 'vendor-react';
+            }
+            if (/[\\/]node_modules[\\/](d3-[^\\/]+|internmap)[\\/]/.test(id)) {
+              return 'vendor-d3';
+            }
+            if (
+              /[\\/]node_modules[\\/](recharts|victory-vendor|decimal\.js|clsx|eventemitter3|react-is)[\\/]/.test(
+                id,
+              )
+            ) {
+              return 'vendor-recharts';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       strictPort: true,
