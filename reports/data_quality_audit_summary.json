@@ -1,0 +1,263 @@
+{
+  "overall": {
+    "total_audited_n": 103,
+    "total_blank_auditor_cells": 0,
+    "all_complete": true
+  },
+  "matching": {
+    "file": "audit_matching_60.csv",
+    "n": 60,
+    "blank_auditor_cells": 0,
+    "audit_dates_normalized": [
+      "2026-12-26"
+    ],
+    "raw_audit_date_formats": {
+      "M/D/YYYY": 60
+    },
+    "strict": {
+      "correct": 58,
+      "n": 60,
+      "pct": 96.67,
+      "ci_low_pct": 88.64,
+      "ci_high_pct": 99.08
+    },
+    "material": {
+      "correct": 59,
+      "n": 60,
+      "pct": 98.33,
+      "ci_low_pct": 91.14,
+      "ci_high_pct": 99.71
+    },
+    "errors": [
+      {
+        "audit_id": "M016",
+        "slot": "cpu",
+        "part_ids": "shop_a:cpu:0013;shop_b:cpu:0012",
+        "shop_product_name": "AMD RYZEN 5 PRO 8600G UP TO 5GHZ 6-CORES 12-THREADS) 16M CACHE",
+        "error_type": "wrong_model",
+        "notes": "PRO 8600G wrongly linked to est:amd ryzen 5 8500g (different model and core architecture).",
+        "material_impact": true
+      },
+      {
+        "audit_id": "M020",
+        "slot": "cpu",
+        "part_ids": "shop_a:cpu:0035;shop_b:cpu:0035",
+        "shop_product_name": "INTEL CORE ULTRA 5 245K (24M CACHE, UP TO 5.20 GHZ)",
+        "error_type": "wrong_suffix",
+        "notes": "cpu_mt matched to 245KF instead of 245K (cpu_gaming is exact 245K). Benign impact: K and KF share identical CPU compute performance (only iGPU differs).",
+        "material_impact": false
+      }
+    ],
+    "by_slot": {
+      "case": {
+        "correct": 7,
+        "n": 7,
+        "pct": 100.0
+      },
+      "cooler": {
+        "correct": 5,
+        "n": 5,
+        "pct": 100.0
+      },
+      "cpu": {
+        "correct": 6,
+        "n": 8,
+        "pct": 75.0
+      },
+      "gpu": {
+        "correct": 7,
+        "n": 7,
+        "pct": 100.0
+      },
+      "hdd": {
+        "correct": 3,
+        "n": 3,
+        "pct": 100.0
+      },
+      "motherboard": {
+        "correct": 12,
+        "n": 12,
+        "pct": 100.0
+      },
+      "psu": {
+        "correct": 8,
+        "n": 8,
+        "pct": 100.0
+      },
+      "ram": {
+        "correct": 6,
+        "n": 6,
+        "pct": 100.0
+      },
+      "ssd": {
+        "correct": 4,
+        "n": 4,
+        "pct": 100.0
+      }
+    },
+    "by_match_method": {
+      "derived_table": {
+        "correct": 18,
+        "n": 20,
+        "pct": 90.0
+      },
+      "parsed_name": {
+        "correct": 28,
+        "n": 28,
+        "pct": 100.0
+      },
+      "shop_file": {
+        "correct": 12,
+        "n": 12,
+        "pct": 100.0
+      }
+    },
+    "by_match_status": {
+      "derived": {
+        "correct": 7,
+        "n": 7,
+        "pct": 100.0
+      },
+      "parsed": {
+        "correct": 21,
+        "n": 21,
+        "pct": 100.0
+      },
+      "verified": {
+        "correct": 30,
+        "n": 32,
+        "pct": 93.75
+      }
+    },
+    "by_spec_source": {
+      "derived_name_hint": {
+        "correct": 7,
+        "n": 7,
+        "pct": 100.0
+      },
+      "manufacturer_manual": {
+        "correct": 25,
+        "n": 27,
+        "pct": 92.59
+      },
+      "parsed_name": {
+        "correct": 21,
+        "n": 21,
+        "pct": 100.0
+      },
+      "shop_file": {
+        "correct": 5,
+        "n": 5,
+        "pct": 100.0
+      }
+    }
+  },
+  "manual_entry": {
+    "file": "audit_manual_entry_20pct.csv",
+    "n": 28,
+    "blank_auditor_cells": 0,
+    "audit_dates_normalized": [
+      "2026-12-25"
+    ],
+    "raw_audit_date_formats": {
+      "M/D/YYYY": 28
+    },
+    "all_fields": {
+      "correct": 25,
+      "n": 28,
+      "pct": 89.29,
+      "ci_low_pct": 72.8,
+      "ci_high_pct": 96.29
+    },
+    "hardware_specs_only": {
+      "correct": 28,
+      "n": 28,
+      "pct": 100.0,
+      "ci_low_pct": 87.94,
+      "ci_high_pct": 100.0
+    },
+    "errors": [
+      {
+        "audit_id": "ME001",
+        "source_file": "01_cpus_manual_entry.csv",
+        "row_index": 3,
+        "part_id": "shop_a:cpu:0003;shop_b:cpu:0003",
+        "product_name": "AMD RYZEN 5 5600 (6 CORES, 12 THREADS) UP TO 4.4 GHZ",
+        "error_fields": "source_url",
+        "notes": "Specs verified correct; original URL broken. Working URL: <https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-5000-series/amd-ryzen-5-5600.html#amd_support_product_spec>"
+      },
+      {
+        "audit_id": "ME002",
+        "source_file": "01_cpus_manual_entry.csv",
+        "row_index": 5,
+        "part_id": "shop_a:cpu:0005",
+        "product_name": "AMD RYZEN 5 5600GT (UP TO 4.6GHZ 6-CORES 12-THREADS) 16M CACHE",
+        "error_fields": "source_url",
+        "notes": "Specs verified correct; original URL broken. Working URL: <https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-5000-series/amd-ryzen-5-5600gt.html#amd_support_product_spec>"
+      },
+      {
+        "audit_id": "ME006",
+        "source_file": "01_cpus_manual_entry.csv",
+        "row_index": 37,
+        "part_id": "shop_a:cpu:0034;shop_b:cpu:0034",
+        "product_name": "INTEL CORE ULTRA 5 225 (20M CACHE, UP TO 4.90 GHZ)",
+        "error_fields": "source_url",
+        "notes": "Wrong URL recorded; specs verified correct via <https://www.intel.com/content/www/us/en/products/sku/241070/intel-core-ultra-5-processor-225-20m-cache-up-to-4-90-ghz/specifications.html>"
+      }
+    ],
+    "by_source_file": {
+      "01_cpus_manual_entry.csv": {
+        "correct": 5,
+        "n": 8,
+        "pct": 62.5
+      },
+      "02_motherboards_manual_entry.csv": {
+        "correct": 5,
+        "n": 5,
+        "pct": 100.0
+      },
+      "03_gpus_manual_entry.csv": {
+        "correct": 7,
+        "n": 7,
+        "pct": 100.0
+      },
+      "04_cases_manual_entry.csv": {
+        "correct": 7,
+        "n": 7,
+        "pct": 100.0
+      },
+      "05_ml3_features_manual_entry.csv": {
+        "correct": 1,
+        "n": 1,
+        "pct": 100.0
+      }
+    }
+  },
+  "mobo_name_hints": {
+    "file": "audit_mobo_name_hints.csv",
+    "n": 15,
+    "blank_auditor_cells": 0,
+    "audit_dates_normalized": [
+      "2026-12-26"
+    ],
+    "raw_audit_date_formats": {
+      "M/D/YYYY": 15
+    },
+    "accuracy": {
+      "correct": 15,
+      "n": 15,
+      "pct": 100.0,
+      "ci_low_pct": 79.61,
+      "ci_high_pct": 100.0
+    },
+    "valid_source_urls_count": 15,
+    "invalid_source_urls": [],
+    "derived_form_factors": {
+      "Micro ATX": 15
+    },
+    "verified_form_factors": {
+      "Micro ATX": 15
+    },
+    "scope_limitation": "All 15 sampled derived_name_hint motherboards (and all 34 in the real catalogue population) are Micro ATX inferred via the chipset M-suffix rule; ATX and Mini-ITX boards are verified separately via manufacturer manual entry."
+  }
+}
