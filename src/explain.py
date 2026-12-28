@@ -346,10 +346,7 @@ def explain(rec: Recommendation) -> list[str]:
             ram_gb = int(ram_part.specs["capacity_gb"])
             ram_price = ram_part.price_lkr
             ram_share = _pct_of(ram_price, budget_lkr)
-            if req.resolution in ("1440p", "4K"):
-                why_ram = f"{req.resolution} gaming"
-            else:
-                why_ram = f"1080p gaming at LKR {budget_lkr:,} (>= LKR {config.GAMING_1080P_32GB_BUDGET_LKR:,})"
+            why_ram = f"{req.resolution} gaming" if req.resolution else "gaming"
             if ram_gb >= ram_target:
                 lines.append(
                     f"Memory target was raised to {ram_target} GB for {why_ram}, so the build includes "
@@ -496,11 +493,16 @@ def explain(rec: Recommendation) -> list[str]:
                     f"{auto_min_ssd} GB for the primary drive and selected a {ssd_gb} GB {ssd_kind} SSD "
                     f"(LKR {ssd.price_lkr:,})."
                 )
+            elif req.style == "best_value":
+                lines.append(
+                    f"Best Value chose a {ssd_gb} GB {ssd_kind} SSD (LKR {ssd.price_lkr:,}) because the extra cost of "
+                    f"a {auto_min_ssd} GB drive outweighs its benefit for your selected use."
+                )
             else:
                 lines.append(
                     f"With Auto primary SSD sizing at LKR {budget_lkr:,}, the optimiser targeted {auto_min_ssd} GB "
-                    f"but stepped down to a {ssd_gb} GB {ssd_kind} SSD (LKR {ssd.price_lkr:,}) to fit shop stock "
-                    f"and budget constraints."
+                    f"but stepped down to a {ssd_gb} GB {ssd_kind} SSD (LKR {ssd.price_lkr:,}), because a larger drive "
+                    f"was not in stock, did not fit the budget, or would have lowered overall suitability."
                 )
 
     # 6. Metrics used & score provenance (proxy / estimated / modelled badges)

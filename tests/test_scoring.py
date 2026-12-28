@@ -201,9 +201,10 @@ def test_suitability_storage_with_and_without_hdd_credit() -> None:
 def test_suitability_averaged_over_multiple_uses_with_distinct_metrics() -> None:
     # Gaming uses (cpu_gaming=80, gpu_gaming=60); Video Editing uses (cpu_mt=40, gpu_compute=100)
     # Combined targets: RAM = max(16, 32) = 32 GB, Storage = max(1000, 2000) = 2000 GB
+    # 16 GB against a 32 GB target earns 0.65 credit (RAM_CREDIT_CURVES)
     b = _make_build(cpu_gaming_pct=80.0, cpu_mt_pct=40.0, gpu_gaming_pct=60.0, gpu_compute_pct=100.0, ram_gb=16, ssd_gb=1000)
-    expected_gaming = 0.30 * 0.80 + 0.50 * 0.60 + 0.10 * (16 / 32) + 0.10 * (1000 / 2000)
-    expected_video = 0.35 * 0.40 + 0.30 * 1.00 + 0.20 * (16 / 32) + 0.15 * (1000 / 2000)
+    expected_gaming = 0.30 * 0.80 + 0.50 * 0.60 + 0.10 * 0.65 + 0.10 * (1000 / 2000)
+    expected_video = 0.35 * 0.40 + 0.30 * 1.00 + 0.20 * 0.65 + 0.15 * (1000 / 2000)
     assert scoring.suitability(b, ("gaming", "video_editing")) == pytest.approx((expected_gaming + expected_video) / 2.0)
 
 

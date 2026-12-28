@@ -48,8 +48,8 @@ def test_real_ssd_hdd_scales_256gb_512gb_1tb_nvme_2tb_nvme_and_keeps_5090() -> N
     assert b_500 is not None and "hdd" in b_500.parts
     assert int(b_500.parts["ssd"].specs["capacity_gb"]) >= 500
 
-    # LKR 875k and 1,000k: 1 TB (1000 GB) M.2 NVMe SSD + HDD
-    for bud in (875000, 1000000):
+    # LKR 875k: 1 TB (1000 GB) M.2 NVMe SSD + HDD
+    for bud in (875000,):
         req_1tb = Request(("gaming",), "1440p", bud, storage_mode="ssd_hdd", style="best_performance")
         rec_1tb = recommender.recommend(req_1tb, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
         assert rec_1tb.chosen_shop is not None
@@ -60,6 +60,19 @@ def test_real_ssd_hdd_scales_256gb_512gb_1tb_nvme_2tb_nvme_and_keeps_5090() -> N
         assert ssd_1tb.specs["storage_type"] == "m2_nvme"
         text = "\n".join(explain.explain(rec_1tb))
         assert "Auto primary SSD sizing" in text and "1000 GB" in text and f"LKR {ssd_1tb.price_lkr:,}" in text
+
+    # LKR 1,000k: a 512 GB SSD + 2 TB HDD frees enough for an RTX 5070 Ti. SSD size is a tie-break,
+    # so it must not cost performance: forcing 1 TB scores lower on the same budget.
+    req_1m = Request(("gaming",), "1440p", 1000000, storage_mode="ssd_hdd", style="best_performance")
+    req_1m_1tb = Request(("gaming",), "1440p", 1000000, storage_mode="ssd_hdd", ssd_size_gb=1000, style="best_performance")
+    rec_1m = recommender.recommend(req_1m, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
+    rec_1m_1tb = recommender.recommend(req_1m_1tb, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
+    assert rec_1m.chosen_shop is not None and rec_1m_1tb.chosen_shop is not None
+    res_1m = rec_1m.results_by_shop[rec_1m.chosen_shop]
+    assert res_1m.build is not None
+    assert int(res_1m.build.parts["ssd"].specs["capacity_gb"]) >= 500
+    assert res_1m.suitability > rec_1m_1tb.results_by_shop[rec_1m_1tb.chosen_shop].suitability
+    assert "would have lowered overall suitability" in "\n".join(explain.explain(rec_1m))
 
     # LKR 1,500k and 2,000k: 2 TB (2000 GB) M.2 NVMe SSD + HDD
     for bud in (1500000, 2000000):

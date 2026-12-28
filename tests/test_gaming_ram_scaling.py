@@ -1,4 +1,4 @@
-"""Unit and live real-catalogue tests for resolution- and budget-aware Gaming RAM targets."""
+"""Unit and live real-catalogue tests for the Gaming RAM target and the shared RAM credit curve."""
 from __future__ import annotations
 
 import pytest
@@ -11,10 +11,9 @@ from src.models import Request
 # 1. Unit tests for scoring.ram_target_for_request and suitability(..., req=...)
 # ---------------------------------------------------------------------------
 def test_ram_target_for_request_rules() -> None:
-    # 1080p Gaming below threshold -> base 16 GB
-    assert scoring.ram_target_for_request(Request(("gaming",), "1080p", 350000)) == 16
-    assert scoring.ram_target_for_request(Request(("gaming",), "1080p", 449999)) == 16
-    # 1080p Gaming at/above GAMING_1080P_32GB_BUDGET_LKR (450,000) -> 32 GB
+    # The target never depends on the budget (a moving target lowered scores for bigger budgets)
+    assert scoring.ram_target_for_request(Request(("gaming",), "1080p", 350000)) == 32
+    assert scoring.ram_target_for_request(Request(("gaming",), "1080p", 449999)) == 32
     assert scoring.ram_target_for_request(Request(("gaming",), "1080p", 450000)) == 32
     assert scoring.ram_target_for_request(Request(("gaming",), "1080p", 650000)) == 32
     # 1440p and 4K Gaming -> always 32 GB (ceiling, never 64 GB in gaming suitability)
@@ -31,6 +30,17 @@ def test_ram_target_for_request_rules() -> None:
     assert scoring.targets_for(("gaming",)) == (16, 1000)
 
 
+def test_ram_credit_curve_values_and_shape() -> None:
+    # 32 GB target: 8 GB earns nothing, 16 GB most of the credit, nothing extra above the target
+    assert [scoring.ram_credit(gb, 32) for gb in (4, 8, 16, 24, 32, 64)] == pytest.approx([0.0, 0.0, 0.65, 0.825, 1.0, 1.0])
+    # 16 GB target (office, education, general): plain ratio, unchanged
+    assert [scoring.ram_credit(gb, 16) for gb in (4, 8, 16, 32)] == pytest.approx([0.25, 0.5, 1.0, 1.0])
+    # Every RAM target in use has a curve that ends at full credit on the target
+    targets = {p["ram_target_gb"] for p in config.USE_PROFILES.values()} | {config.GAMING_HIGH_RES_RAM_TARGET_GB}
+    for target in targets:
+        assert config.RAM_CREDIT_CURVES[target][-1] == (target, 1.0)
+
+
 def test_suitability_req_matches_optimizer_and_preserves_backwards_compat() -> None:
     cat_b = data_loader.load_catalogue("shop_b", "real")
     req_1440 = Request(("gaming",), "1440p", 875000, style="best_performance")
@@ -40,12 +50,12 @@ def test_suitability_req_matches_optimizer_and_preserves_backwards_compat() -> N
     # Optimizer's reported suitability matches scoring.suitability(..., req=req)
     assert res.suitability == pytest.approx(scoring.suitability(res.build, req_1440.uses, req=req_1440), abs=1e-6)
 
-    # On a 16 GB build at 1440p, req=req_1440 scores 0.05 lower than req=None (50 vs 100 on 0.10 RAM weight)
+    # On a 16 GB build at 1440p, req=req_1440 scores 0.035 lower than req=None (0.65 vs 1.0 on 0.10 RAM weight)
     ram_16 = next(p for p in cat_b if p.slot == "ram" and p.specs["ddr_generation"] == "DDR5" and p.specs["capacity_gb"] == 16)
     b16 = type(res.build)(shop=res.build.shop, storage_mode=res.build.storage_mode, parts={**res.build.parts, "ram": ram_16})
     s_base = scoring.suitability(b16, req_1440.uses)
     s_req = scoring.suitability(b16, req_1440.uses, req=req_1440)
-    assert s_base - s_req == pytest.approx(0.05, abs=1e-6)
+    assert s_base - s_req == pytest.approx(0.035, abs=1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -89,12 +99,12 @@ def test_real_1440p_and_4k_builds_700k_875k_1m_select_32gb_ddr5() -> None:
 
 
 def test_real_tight_450k_525k_builds_preserve_cpu_gpu_on_16gb() -> None:
-    """Tight LKR 450k-525k Gaming builds stay on 16 GB rather than gutting GPU/CPU and explain the trade-off."""
+    """Tight LKR 450k-525k Gaming builds stay on 16 GB (never 8 GB, never 32 GB) and explain the trade-off."""
     cats = {
         "shop_a": data_loader.load_catalogue("shop_a", "real"),
         "shop_b": data_loader.load_catalogue("shop_b", "real"),
     }
-    for budget in (450000, 525000):
+    for budget in (450000, 475000, 525000):
         req = Request(("gaming",), "1080p", budget, style="best_performance")
         rec = recommender.recommend(req, cats, max_deterministic_time=config.TEST_SOLVE_MAX_DETERMINISTIC_TIME)
         assert rec.chosen_shop is not None

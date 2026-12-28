@@ -9,6 +9,7 @@ Public API (Section 22.3):
     is_eligible(part: Part, req: Request) -> bool
     targets_for(uses: tuple[str, ...]) -> tuple[int, int]
     ram_target_for_request(req: Request) -> int
+    ram_credit(capacity_gb: float, target_gb: float) -> float
     auto_min_primary_ssd_gb(req: Request) -> int
     suitability(build: Build, uses: tuple[str, ...], req: Optional[Request] = None) -> float
     balance_indicator(cpu_pct: float, gpu_pct: float) -> tuple[Literal["balanced","gpu_limits","cpu_limits"], int]
@@ -224,25 +225,38 @@ def targets_for(uses: tuple[str, ...]) -> tuple[int, int]:
 
 
 def ram_target_for_request(req: Request) -> int:
-    """Return resolution- and budget-aware RAM target (GB) for ``req`` (Sections 8.2 & 22.6).
+    """Return the RAM target (GB) for ``req`` (Sections 8.2 & 22.6).
 
     Starts from ``targets_for(req.uses)[0]`` and raises to ``GAMING_HIGH_RES_RAM_TARGET_GB`` (32 GB)
-    when ``"gaming"`` is selected at ``1440p`` / ``4K``, or at ``1080p`` when
-    ``budget_lkr >= GAMING_1080P_32GB_BUDGET_LKR`` (450,000 LKR).
+    when ``"gaming"`` is selected. The target never depends on ``budget_lkr``: a target that moves with
+    the budget would make the same build score lower for a buyer with more money.
     """
-    base_ram, _ = targets_for(req.uses)
-    target = base_ram
+    target, _ = targets_for(req.uses)
     if "gaming" in req.uses:
-        if req.resolution in ("1440p", "4K"):
-            target = max(target, config.GAMING_HIGH_RES_RAM_TARGET_GB)
-        elif req.resolution == "1080p" and int(req.budget_lkr) >= config.GAMING_1080P_32GB_BUDGET_LKR:
-            target = max(target, config.GAMING_HIGH_RES_RAM_TARGET_GB)
+        target = max(target, config.GAMING_HIGH_RES_RAM_TARGET_GB)
     return target
 
 
-def auto_min_primary_ssd_gb(req: Request) -> int:
-    """Return budget-aware minimum primary SSD capacity (GB) when ``req.ssd_size_gb is None`` (Sections 11.2 & 22.6).
+def ram_credit(capacity_gb: float, target_gb: float) -> float:
+    """Return RAM credit in ``[0.0, 1.0]`` for ``capacity_gb`` against ``target_gb``.
 
+    Reads ``config.RAM_CREDIT_CURVES[target_gb]``: straight lines between the listed points, and no
+    extra credit above the target. Shared by ``suitability`` and the optimiser so both score alike.
+    """
+    points = config.RAM_CREDIT_CURVES[int(target_gb)]
+    gb = float(capacity_gb)
+    if gb <= points[0][0]:
+        return points[0][1]
+    for (gb_lo, credit_lo), (gb_hi, credit_hi) in zip(points, points[1:]):
+        if gb <= gb_hi:
+            return credit_lo + (credit_hi - credit_lo) * (gb - gb_lo) / (gb_hi - gb_lo)
+    return points[-1][1]
+
+
+def auto_min_primary_ssd_gb(req: Request) -> int:
+    """Return the budget-aware preferred primary SSD capacity (GB) when ``req.ssd_size_gb is None`` (Sections 11.2 & 22.6).
+
+    ``best_performance`` uses it to choose between builds of equal suitability; it never lowers suitability.
     Never overrides an explicit ``req.ssd_size_gb`` and never replaces the universal
     ``MIN_PRIMARY_SSD_GB`` (250 GB) eligibility floor used by ``min_feasible_price`` / R10.
     """
@@ -278,7 +292,7 @@ def suitability(build: Build, uses: tuple[str, ...], req: Optional[Request] = No
 
     base_ram_target, storage_target = targets_for(uses)
     ram_target = ram_target_for_request(req) if req is not None else base_ram_target
-    ram_suit = min(ram_gb / ram_target, 1.0)
+    ram_suit = ram_credit(ram_gb, ram_target)
     storage_suit = min((ssd_gb + config.HDD_CREDIT * hdd_gb) / storage_target, 1.0)
     gpu_included = gpu is not None
 

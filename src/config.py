@@ -280,8 +280,13 @@ USE_PROFILES: dict[str, dict[str, Any]] = {
 GPU_REQUIRED_USES: tuple[str, ...] = ("gaming", "video_editing")
 GAMING_RESOLUTIONS: tuple[str, ...] = ("1080p", "1440p", "4K")
 GPU_PERCENTILE_FLOOR: dict[str, int] = {"1080p": 0, "1440p": 40, "4K": 60}
-GAMING_HIGH_RES_RAM_TARGET_GB: int = 32       # 1440p/4K (and high-budget 1080p) gaming RAM target [ASSUMPTION]
-GAMING_1080P_32GB_BUDGET_LKR: int = 450000    # 1080p gaming budget threshold raising RAM target to 32 GB [ASSUMPTION]
+GAMING_HIGH_RES_RAM_TARGET_GB: int = 32       # gaming RAM target at every resolution and budget [ASSUMPTION]
+# RAM credit by target: (capacity GB, credit) points joined by straight lines [ASSUMPTION].
+# A 32 GB target gives 8 GB no credit and 16 GB most of it, so 8 -> 16 GB matters more than 16 -> 32 GB.
+RAM_CREDIT_CURVES: dict[int, tuple[tuple[int, float], ...]] = {
+    16: ((0, 0.0), (16, 1.0)),
+    32: ((8, 0.0), (16, 0.65), (32, 1.0)),
+}
 
 MIN_METRIC_COVERAGE: float = 0.80          # [ASSUMPTION] 5.7, 8.1
 PROXY_MIN_SPEARMAN: float = 0.85           # [ASSUMPTION] 8.1
@@ -292,9 +297,10 @@ KMEANS_MIN_FEATURE_COVERAGE: float = 0.90  # [ASSUMPTION] 7.1
 # ---------------------------------------------------------------------------
 HDD_CREDIT: float = 0.5
 MIN_PRIMARY_SSD_GB: int = 250
-SSD_500GB_BUDGET_LKR: int = 350000         # Auto primary SSD floor -> 500 GB at/above this budget [ASSUMPTION]
-SSD_1TB_BUDGET_LKR: int = 650000           # Auto primary SSD floor -> 1000 GB at/above this budget [ASSUMPTION]
-SSD_2TB_BUDGET_LKR: int = 1200000          # Auto primary SSD floor -> 2000 GB at/above this budget [ASSUMPTION]
+SSD_500GB_BUDGET_LKR: int = 350000         # Auto primary SSD preference -> 500 GB at/above this budget [ASSUMPTION]
+SSD_1TB_BUDGET_LKR: int = 650000           # Auto primary SSD preference -> 1000 GB at/above this budget [ASSUMPTION]
+SSD_2TB_BUDGET_LKR: int = 1200000          # Auto primary SSD preference -> 2000 GB at/above this budget [ASSUMPTION]
+SSD_SHORTFALL_PENALTY: int = 300           # per capacity step below the Auto SSD preference; outranks the other tie-breaks [ASSUMPTION]
 NVME_PRIMARY_BONUS_BEST_PERF: int = 15     # soft M.2 NVMe preference in best_performance [ASSUMPTION]
 NVME_PRIMARY_BONUS_BEST_VALUE: int = 0     # best_value never overpays for NVMe over SATA [ASSUMPTION]
 
@@ -374,6 +380,7 @@ CASE_CLASS_PENALTY: int = 20               # per class step below target (0 abov
 LOCK_PENALTY: int = 150                    # per locked slot changed [ASSUMPTION]
 EDIT_PENALTY: int = 100000                 # user's edited part in auto-fix
 SUITABILITY_SCALE: int = 1000              # 22.6: integer suitability units
+SUITABILITY_PRECISION: int = 1000          # sub-units per suitability unit, so rounding never decides a build
 SOLVE_TIME_LIMIT_S: int = 60               # wall-clock safety cap only
 SOLVE_MAX_DETERMINISTIC_TIME: int = 20
 TEST_SOLVE_MAX_DETERMINISTIC_TIME: int = 5  # [ASSUMPTION] property tests (22.8)

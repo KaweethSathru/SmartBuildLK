@@ -100,15 +100,16 @@ def _eligible_by_slot(
 
 
 def _integer_weights(uses: tuple[str, ...], gpu_included: bool) -> dict[str, dict[str, int]]:
-    """Scale per-use weights to integers summing to ``SUITABILITY_SCALE`` (1000) (Section 22.6)."""
+    """Scale per-use weights to integers summing to ``SUITABILITY_SCALE * SUITABILITY_PRECISION`` (Section 22.6)."""
     n_uses = len(uses)
+    scale = config.SUITABILITY_SCALE * config.SUITABILITY_PRECISION
     w_int: dict[str, dict[str, int]] = {}
     total = 0
     for u in uses:
         w = scoring.weights_for(u, gpu_included=gpu_included)
-        w_int[u] = {k: int(round(config.SUITABILITY_SCALE * v / n_uses)) for k, v in w.items()}
+        w_int[u] = {k: int(round(scale * v / n_uses)) for k, v in w.items()}
         total += sum(w_int[u].values())
-    remainder = config.SUITABILITY_SCALE - total
+    remainder = scale - total
     w_int[uses[0]]["cpu"] += remainder
     return w_int
 
@@ -324,10 +325,11 @@ def _add_suitability_and_secondary(
     cp_model.LinearExpr,
     cp_model.LinearExpr,
     cp_model.LinearExpr,
-    cp_model.LinearExpr,
-    cp_model.LinearExpr,
 ]:
-    """Build integer suitability (0..1000), cooling, board-class, case-class/NVMe terms, and lock/edit penalties."""
+    """Build integer suitability, secondary preferences (cooler/board/case/SSD), and lock/edit penalties.
+
+    Suitability and penalties are in units of ``1 / (SUITABILITY_SCALE * SUITABILITY_PRECISION)``.
+    """
     gpu_included = "gpu" in slots
     w_int = _integer_weights(req.uses, gpu_included=gpu_included)
     _, storage_target = scoring.targets_for(req.uses)
@@ -361,7 +363,7 @@ def _add_suitability_and_secondary(
     # RAM suitability integer term
     w_ram = sum(w_int[u]["ram"] for u in req.uses)
     ram_suit = sum(
-        int(round(w_ram * min(float(r.specs["capacity_gb"]) / float(ram_target), 1.0))) * x["ram"][i]
+        int(round(w_ram * scoring.ram_credit(float(r.specs["capacity_gb"]), float(ram_target)))) * x["ram"][i]
         for i, r in enumerate(eligible["ram"])
     )
 
@@ -530,6 +532,21 @@ def _add_suitability_and_secondary(
         if nvme_terms:
             case_term = case_term + sum(nvme_terms)
 
+    # Budget-aware Auto primary SSD capacity preference (Sections 11.2 & 22.6; best_performance only).
+    # One penalty per stocked capacity step below the preferred size, so the largest reachable size wins.
+    # Never applied when the user chose an explicit ssd_size_gb or edited the ssd slot.
+    ssd_term: Any = 0
+    if req.style == "best_performance" and req.ssd_size_gb is None and (edited is None or "ssd" not in edited):
+        preferred_gb = scoring.auto_min_primary_ssd_gb(req)
+        if locks and "ssd" in locks and locks["ssd"].specs.get("capacity_gb") is not None:
+            preferred_gb = min(preferred_gb, int(locks["ssd"].specs["capacity_gb"]))
+        caps = {min(int(s.specs["capacity_gb"]), preferred_gb) for s in eligible["ssd"]}
+        steps_below = {cap: n for n, cap in enumerate(sorted(caps, reverse=True))}
+        ssd_term = sum(
+            -config.SSD_SHORTFALL_PENALTY * steps_below[min(int(s.specs["capacity_gb"]), preferred_gb)] * x["ssd"][i]
+            for i, s in enumerate(eligible["ssd"])
+        )
+
     # Soft locks & auto-fix edit penalties (Section 11.4, 11.5, 22.6)
     penalty_terms = []
     edited_slots = set(edited.keys()) if edited else set()
@@ -564,9 +581,9 @@ def _add_suitability_and_secondary(
                 if part.fair_price is not None and part.fair_price.label == "overpriced":
                     penalty_terms.append(-fp_pen * x[slot][i])
 
-    penalty_term = sum(penalty_terms) if penalty_terms else 0
+    penalty_term = config.SUITABILITY_PRECISION * sum(penalty_terms) if penalty_terms else 0
 
-    return suitability_int, cooling_term, board_term, case_term, penalty_term
+    return suitability_int, cooling_term + board_term + case_term + ssd_term, penalty_term
 
 
 def _configure_solver(max_deterministic_time: float) -> cp_model.CpSolver:
@@ -646,7 +663,13 @@ def _solve_once(
     override_style: Optional[str] = None,
     disabled_rules: frozenset[str] = frozenset(),
 ) -> Optional[tuple[str, Build, int]]:
-    """Run Stage 1 (maximise objective) + Stage 2 (tie-break: minimise total price)."""
+    """Solve one style as a sequence of objectives, each fixed at its optimum before the next.
+
+    ``best_performance``: suitability, then cooler/board/case/SSD preferences, then lowest total price.
+    Preferences only choose between builds of equal suitability, and the first objective does not depend
+    on the budget, so for the same request a larger budget can never lower suitability.
+    ``best_value``: the suitability-minus-price trade-off, then lowest total price.
+    """
     if any(len(eligible[s]) == 0 for s in slots):
         return None
 
@@ -660,7 +683,7 @@ def _solve_once(
     model, x, total_price = _build_base_model(
         eff_req, eligible, slots, enforce_budget=True, disabled_rules=disabled_rules,
     )
-    suitability_int, cooling_term, board_term, case_term, penalty_term = _add_suitability_and_secondary(
+    suitability_int, secondary, penalty_term = _add_suitability_and_secondary(
         model, x, eligible, slots, eff_req, locks, edited,
     )
 
@@ -668,53 +691,47 @@ def _solve_once(
         model.Add(suitability_int >= int(suitability_floor_int))
 
     if style == "best_value":
-        # Section 22.6: maximise 100 * suitability_int - VALUE_LAMBDA_PCT * price_int (+ scaled secondary/penalties)
-        # price_int = round(1000 * total_price / budget)
+        # Section 22.6: maximise suitability - (VALUE_LAMBDA_PCT / 100) * total_price / budget (+ secondary/penalties).
+        # Multiplied through by the budget so every coefficient is a whole number: rounding the price share
+        # instead can flip a near-tie and lower suitability when the budget rises.
         budget = max(1, int(req.budget_lkr))
-        price_int = model.NewIntVar(0, 1000, "price_int")
-        model.Add(2 * budget * price_int >= 2000 * total_price - budget)
-        model.Add(2 * budget * price_int <= 2000 * total_price + budget)
-        obj_expr = (
-            100 * suitability_int
-            - config.VALUE_LAMBDA_PCT * price_int
-            + 100 * cooling_term
-            + 100 * board_term
-            + 100 * case_term
-            + 100 * penalty_term
-        )
+        score_coef = 100 * budget
+        price_coef = config.VALUE_LAMBDA_PCT * config.SUITABILITY_SCALE * config.SUITABILITY_PRECISION
+        divisor = math.gcd(score_coef, price_coef)
+        score_coef //= divisor
+        price_coef //= divisor
+        objectives = [
+            score_coef * (suitability_int + config.SUITABILITY_PRECISION * secondary + penalty_term)
+            - price_coef * total_price
+        ]
     else:
-        obj_expr = suitability_int + cooling_term + board_term + case_term + penalty_term
+        objectives = [suitability_int + penalty_term]
+        if not isinstance(secondary, int):  # a plain 0 means every preference is switched off
+            objectives.append(secondary)
+    objectives.append(-total_price)
 
-    model.Maximize(obj_expr)
-    solver = _configure_solver(max_deterministic_time)
-    status1 = solver.Solve(model)
-    if status1 not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return None
-
-    best_obj = int(round(solver.ObjectiveValue()))
-    if status1 == cp_model.FEASIBLE:
-        build = _extract_build(solver, x, eligible, slots, shop, req, locks)
-        s_val = int(round(solver.Value(suitability_int)))
-        return "feasible", build, s_val
-
-    # Stage 2: fix best objective and minimise total price for deterministic cheapest tie-break
-    model.Add(obj_expr >= best_obj)
-    model.Minimize(total_price)
-    solver2 = _configure_solver(max_deterministic_time)
-    status2 = solver2.Solve(model)
-    if status2 == cp_model.OPTIMAL:
-        build = _extract_build(solver2, x, eligible, slots, shop, req, locks)
-        s_val = int(round(solver2.Value(suitability_int)))
-        return "optimal", build, s_val
-    if status2 == cp_model.FEASIBLE:
-        build = _extract_build(solver2, x, eligible, slots, shop, req, locks)
-        s_val = int(round(solver2.Value(suitability_int)))
-        return "feasible", build, s_val
-
-    # Fallback to Stage 1 optimal solution if Stage 2 unexpectedly fails to find a point
-    build = _extract_build(solver, x, eligible, slots, shop, req, locks)
-    s_val = int(round(solver.Value(suitability_int)))
-    return "optimal", build, s_val
+    solved: Optional[tuple[str, Build, int]] = None
+    for objective in objectives:
+        model.Maximize(objective)
+        solver = _configure_solver(max_deterministic_time)
+        status = solver.Solve(model)
+        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            # First objective: no build exists. Later: time ran out, so keep the previous solution.
+            return None if solved is None else ("feasible", *solved[1:])
+        label = "optimal" if status == cp_model.OPTIMAL else "feasible"
+        solved = (
+            label,
+            _extract_build(solver, x, eligible, slots, shop, req, locks),
+            int(round(solver.Value(suitability_int))),
+        )
+        if status == cp_model.FEASIBLE:
+            return solved
+        model.Add(objective >= solver.Value(objective))  # exact integer; ObjectiveValue() is a float
+        model.ClearHints()
+        for slot in slots:
+            for var in x[slot]:
+                model.AddHint(var, solver.Value(var))
+    return solved
 
 
 def _diagnose_infeasible(
@@ -838,69 +855,39 @@ def solve(
         if any(len(eligible[s]) == 0 for s in slots):
             continue
 
-        # Budget-aware Auto primary SSD capacity floor with graceful descending step-down
-        # (never applied when user selected an explicit ssd_size_gb or edited the ssd slot)
-        ssd_floors: list[int] = [config.MIN_PRIMARY_SSD_GB]
-        if req.ssd_size_gb is None and (edited is None or "ssd" not in edited):
-            auto_min = scoring.auto_min_primary_ssd_gb(req)
-            if locks and "ssd" in locks and locks["ssd"].specs.get("capacity_gb") is not None:
-                auto_min = min(auto_min, int(locks["ssd"].specs["capacity_gb"]))
-            if auto_min > config.MIN_PRIMARY_SSD_GB:
-                avail_caps = sorted({int(s.specs["capacity_gb"]) for s in eligible["ssd"]}, reverse=True)
-                ssd_floors = []
-                if any(c >= auto_min for c in avail_caps):
-                    ssd_floors.append(auto_min)
-                ssd_floors.extend(c for c in avail_caps if c < auto_min)
-                if not ssd_floors:
-                    ssd_floors = [config.MIN_PRIMARY_SSD_GB]
-
-        solved_tuple: Optional[tuple[str, Build]] = None
-        for floor_gb in ssd_floors:
-            cand_ssds = [s for s in eligible["ssd"] if int(s.specs["capacity_gb"]) >= floor_gb]
-            if not cand_ssds:
+        if req.style == "best_value":
+            # Step A: solve Best Performance to obtain S*
+            bp = _solve_once(
+                req, eligible, slots, shop, locks, edited,
+                max_deterministic_time=max_deterministic_time,
+                override_style="best_performance",
+                disabled_rules=disabled_rules,
+            )
+            if bp is None:
                 continue
-            elig_step = {**eligible, "ssd": cand_ssds}
-            if req.style == "best_value":
-                # Step A: solve Best Performance to obtain S*
-                bp = _solve_once(
-                    req, elig_step, slots, shop, locks, edited,
-                    max_deterministic_time=max_deterministic_time,
-                    override_style="best_performance",
-                    disabled_rules=disabled_rules,
-                )
-                if bp is None:
-                    continue
-                bp_status, _bp_build, s_star = bp
-                floor_int = (config.VALUE_FLOOR_PCT * s_star + 99) // 100  # ceiling of 60% * S*
-                bv = _solve_once(
-                    req, elig_step, slots, shop, locks, edited,
-                    max_deterministic_time=max_deterministic_time,
-                    suitability_floor_int=floor_int,
-                    override_style="best_value",
-                    disabled_rules=disabled_rules,
-                )
-                if bv is None:
-                    continue
-                bv_status, build, _s_val = bv
-                final_status = "optimal" if (bp_status == "optimal" and bv_status == "optimal") else "feasible"
-                solved_tuple = (final_status, build)
-                break
-            else:
-                res = _solve_once(
-                    req, elig_step, slots, shop, locks, edited,
-                    max_deterministic_time=max_deterministic_time,
-                    disabled_rules=disabled_rules,
-                )
-                if res is None:
-                    continue
-                final_status, build, _s_val = res
-                solved_tuple = (final_status, build)
-                break
+            bp_status, _bp_build, s_star = bp
+            floor_int = (config.VALUE_FLOOR_PCT * s_star + 99) // 100  # ceiling of 60% * S*
+            bv = _solve_once(
+                req, eligible, slots, shop, locks, edited,
+                max_deterministic_time=max_deterministic_time,
+                suitability_floor_int=floor_int,
+                override_style="best_value",
+                disabled_rules=disabled_rules,
+            )
+            if bv is None:
+                continue
+            bv_status, build, _s_val = bv
+            final_status = "optimal" if (bp_status == "optimal" and bv_status == "optimal") else "feasible"
+        else:
+            res = _solve_once(
+                req, eligible, slots, shop, locks, edited,
+                max_deterministic_time=max_deterministic_time,
+                disabled_rules=disabled_rules,
+            )
+            if res is None:
+                continue
+            final_status, build, _s_val = res
 
-        if solved_tuple is None:
-            continue
-
-        final_status, build = solved_tuple
         exact_suit = scoring.suitability(build, req.uses, req=req)
         changes = _explain_changes(build, locks, edited)
         return SolveResult(

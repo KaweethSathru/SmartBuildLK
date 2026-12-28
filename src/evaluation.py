@@ -110,7 +110,7 @@ ABLATION_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "no_dynamic_gaming_ram",
-        "label": "Disable dynamic 32 GB Gaming RAM target (fixed 16 GB)",
+        "label": "Disable 32 GB Gaming RAM target (16 GB instead)",
         "group": "scaling",
         "disabled_rules": frozenset(),
         "config_overrides": {"GAMING_HIGH_RES_RAM_TARGET_GB": 16},
@@ -118,7 +118,7 @@ ABLATION_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "no_auto_primary_ssd",
-        "label": "Disable budget-aware Auto primary SSD floor (fixed 250 GB)",
+        "label": "Disable budget-aware Auto primary SSD preference",
         "group": "scaling",
         "disabled_rules": frozenset(),
         "config_overrides": {
