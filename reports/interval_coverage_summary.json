@@ -1,0 +1,499 @@
+{
+  "ml3": {
+    "cpu_mt": {
+      "published_in_sample": {
+        "target_coverage": 0.8,
+        "calibration_n": 36,
+        "conformal_rank": 30,
+        "conformal_q": 94.79,
+        "in_cal_coverage": 0.8333,
+        "bootstrap_n": 1000,
+        "bootstrap_coverage_mean": 0.8343,
+        "bootstrap_ci_low": 0.6944,
+        "bootstrap_ci_high": 0.9444
+      },
+      "gate_passed": true,
+      "out_of_sample": {
+        "test_from_2024": {
+          "method": "earlier years set the interval, later years test it",
+          "target_coverage": 0.8,
+          "calibration_years": [
+            2022,
+            2023
+          ],
+          "test_from_year": 2024,
+          "n_fit": 83,
+          "n_calibration": 52,
+          "n_test": 36,
+          "chosen_model": "linear",
+          "conformal_q": 77.81,
+          "covered": 26,
+          "coverage": 0.7222,
+          "ci95_low": 0.5601,
+          "ci95_high": 0.8415,
+          "actual_above_interval": 10,
+          "actual_below_interval": 0,
+          "without_refit": {
+            "covered": 24,
+            "coverage": 0.6667,
+            "ci95_low": 0.5033,
+            "ci95_high": 0.7979,
+            "actual_above_interval": 10,
+            "actual_below_interval": 2
+          }
+        },
+        "test_from_2023": {
+          "method": "earlier years set the interval, later years test it",
+          "target_coverage": 0.8,
+          "calibration_years": [
+            2021,
+            2022
+          ],
+          "test_from_year": 2023,
+          "n_fit": 63,
+          "n_calibration": 47,
+          "n_test": 61,
+          "chosen_model": "linear",
+          "conformal_q": 75.13,
+          "covered": 45,
+          "coverage": 0.7377,
+          "ci95_low": 0.6156,
+          "ci95_high": 0.8316,
+          "actual_above_interval": 13,
+          "actual_below_interval": 3,
+          "without_refit": {
+            "covered": 38,
+            "coverage": 0.623,
+            "ci95_low": 0.4975,
+            "ci95_high": 0.7339,
+            "actual_above_interval": 22,
+            "actual_below_interval": 1
+          }
+        },
+        "test_from_2022": {
+          "method": "earlier years set the interval, later years test it",
+          "target_coverage": 0.8,
+          "calibration_years": [
+            2020,
+            2021
+          ],
+          "test_from_year": 2022,
+          "n_fit": 41,
+          "n_calibration": 42,
+          "n_test": 88,
+          "chosen_model": "linear",
+          "conformal_q": 47.65,
+          "covered": 46,
+          "coverage": 0.5227,
+          "ci95_low": 0.4196,
+          "ci95_high": 0.6239,
+          "actual_above_interval": 31,
+          "actual_below_interval": 11,
+          "without_refit": {
+            "covered": 41,
+            "coverage": 0.4659,
+            "ci95_low": 0.3653,
+            "ci95_high": 0.5694,
+            "actual_above_interval": 40,
+            "actual_below_interval": 7
+          }
+        }
+      }
+    },
+    "gpu_compute": {
+      "published_in_sample": {
+        "target_coverage": 0.8,
+        "calibration_n": 22,
+        "conformal_rank": 19,
+        "conformal_q": 2152.04,
+        "in_cal_coverage": 0.8636,
+        "bootstrap_n": 1000,
+        "bootstrap_coverage_mean": 0.86,
+        "bootstrap_ci_low": 0.6818,
+        "bootstrap_ci_high": 1.0
+      },
+      "gate_passed": false,
+      "out_of_sample": {
+        "test_from_2024": {
+          "method": "earlier years set the interval, later years test it",
+          "target_coverage": 0.8,
+          "calibration_years": [
+            2022,
+            2023
+          ],
+          "test_from_year": 2024,
+          "n_fit": 50,
+          "n_calibration": 23,
+          "n_test": 22,
+          "chosen_model": "ensemble_mean",
+          "conformal_q": 3224.87,
+          "covered": 21,
+          "coverage": 0.9545,
+          "ci95_low": 0.782,
+          "ci95_high": 0.9919,
+          "actual_above_interval": 1,
+          "actual_below_interval": 0,
+          "without_refit": {
+            "covered": 15,
+            "coverage": 0.6818,
+            "ci95_low": 0.4732,
+            "ci95_high": 0.8364,
+            "actual_above_interval": 7,
+            "actual_below_interval": 0
+          }
+        },
+        "test_from_2023": {
+          "method": "earlier years set the interval, later years test it",
+          "target_coverage": 0.8,
+          "calibration_years": [
+            2021,
+            2022
+          ],
+          "test_from_year": 2023,
+          "n_fit": 37,
+          "n_calibration": 26,
+          "n_test": 32,
+          "chosen_model": "ensemble_mean",
+          "conformal_q": 1142.05,
+          "covered": 13,
+          "coverage": 0.4062,
+          "ci95_low": 0.2552,
+          "ci95_high": 0.5774,
+          "actual_above_interval": 18,
+          "actual_below_interval": 1,
+          "without_refit": {
+            "covered": 12,
+            "coverage": 0.375,
+            "ci95_low": 0.2293,
+            "ci95_high": 0.5475,
+            "actual_above_interval": 18,
+            "actual_below_interval": 2
+          }
+        },
+        "test_from_2022": {
+          "method": "earlier years set the interval, later years test it",
+          "target_coverage": 0.8,
+          "calibration_years": [
+            2020,
+            2021
+          ],
+          "test_from_year": 2022,
+          "n_fit": 26,
+          "n_calibration": 24,
+          "n_test": 45,
+          "chosen_model": "ensemble_mean",
+          "conformal_q": 1416.69,
+          "covered": 27,
+          "coverage": 0.6,
+          "ci95_low": 0.4545,
+          "ci95_high": 0.7298,
+          "actual_above_interval": 18,
+          "actual_below_interval": 0,
+          "without_refit": {
+            "covered": 21,
+            "coverage": 0.4667,
+            "ci95_low": 0.3294,
+            "ci95_high": 0.6092,
+            "actual_above_interval": 24,
+            "actual_below_interval": 0
+          }
+        }
+      }
+    }
+  },
+  "model_a_nested_cv": {
+    "2026-11-14_1": {
+      "cpu": {
+        "published_in_sample": {
+          "target_coverage": 0.8,
+          "conformal_q": 0.22712,
+          "approx_half_width_pct": 25.5,
+          "empirical_coverage_pct": 83.33
+        },
+        "chosen_model": "ridge",
+        "model_rechosen": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "inside each outer fold",
+          "models_used": {
+            "ridge": 5
+          },
+          "n_products": 42,
+          "outer_folds": 5,
+          "outer_repeats": 1,
+          "covered_per_repeat": [
+            32
+          ],
+          "coverage_pct": 76.19,
+          "ci95_low_pct": 61.47,
+          "ci95_high_pct": 86.52,
+          "price_above_interval_pct": 11.9,
+          "price_below_interval_pct": 11.9,
+          "conformal_q_mean": 0.20987
+        },
+        "live_model": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "fixed: ridge",
+          "models_used": {
+            "ridge": 25
+          },
+          "n_products": 42,
+          "outer_folds": 5,
+          "outer_repeats": 5,
+          "covered_per_repeat": [
+            32,
+            34,
+            33,
+            33,
+            34
+          ],
+          "coverage_pct": 79.05,
+          "ci95_low_pct": 64.06,
+          "ci95_high_pct": 88.29,
+          "price_above_interval_pct": 12.86,
+          "price_below_interval_pct": 8.1,
+          "conformal_q_mean": 0.2208
+        }
+      },
+      "ram": {
+        "published_in_sample": {
+          "target_coverage": 0.8,
+          "conformal_q": 0.21248,
+          "approx_half_width_pct": 23.7,
+          "empirical_coverage_pct": 84.38
+        },
+        "chosen_model": "random_forest",
+        "live_model": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "fixed: random_forest",
+          "models_used": {
+            "random_forest": 25
+          },
+          "n_products": 32,
+          "outer_folds": 5,
+          "outer_repeats": 5,
+          "covered_per_repeat": [
+            29,
+            25,
+            26,
+            27,
+            25
+          ],
+          "coverage_pct": 82.5,
+          "ci95_low_pct": 64.69,
+          "ci95_high_pct": 91.11,
+          "price_above_interval_pct": 10.0,
+          "price_below_interval_pct": 7.5,
+          "conformal_q_mean": 0.26581
+        },
+        "model_rechosen": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "inside each outer fold",
+          "models_used": {
+            "random_forest": 4,
+            "ridge": 1
+          },
+          "n_products": 32,
+          "outer_folds": 5,
+          "outer_repeats": 1,
+          "covered_per_repeat": [
+            26
+          ],
+          "coverage_pct": 81.25,
+          "ci95_low_pct": 64.69,
+          "ci95_high_pct": 91.11,
+          "price_above_interval_pct": 9.38,
+          "price_below_interval_pct": 9.38,
+          "conformal_q_mean": 0.28101
+        }
+      },
+      "gpu": {
+        "published_in_sample": {
+          "target_coverage": 0.8,
+          "conformal_q": 0.16475,
+          "approx_half_width_pct": 17.9,
+          "empirical_coverage_pct": 84.85
+        },
+        "chosen_model": "ridge",
+        "model_rechosen": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "inside each outer fold",
+          "models_used": {
+            "ridge": 5
+          },
+          "n_products": 33,
+          "outer_folds": 5,
+          "outer_repeats": 1,
+          "covered_per_repeat": [
+            26
+          ],
+          "coverage_pct": 78.79,
+          "ci95_low_pct": 62.25,
+          "ci95_high_pct": 89.32,
+          "price_above_interval_pct": 15.15,
+          "price_below_interval_pct": 6.06,
+          "conformal_q_mean": 0.16064
+        },
+        "live_model": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "fixed: ridge",
+          "models_used": {
+            "ridge": 25
+          },
+          "n_products": 33,
+          "outer_folds": 5,
+          "outer_repeats": 5,
+          "covered_per_repeat": [
+            26,
+            29,
+            26,
+            28,
+            26
+          ],
+          "coverage_pct": 81.82,
+          "ci95_low_pct": 65.61,
+          "ci95_high_pct": 91.39,
+          "price_above_interval_pct": 7.88,
+          "price_below_interval_pct": 10.3,
+          "conformal_q_mean": 0.15952
+        }
+      }
+    },
+    "2026-12-16_1": {
+      "cpu": {
+        "published_in_sample": {
+          "target_coverage": 0.8,
+          "conformal_q": 0.23141,
+          "approx_half_width_pct": 26.0,
+          "empirical_coverage_pct": 83.72
+        },
+        "chosen_model": "ridge",
+        "model_rechosen": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "inside each outer fold",
+          "models_used": {
+            "ridge": 5
+          },
+          "n_products": 43,
+          "outer_folds": 5,
+          "outer_repeats": 1,
+          "covered_per_repeat": [
+            34
+          ],
+          "coverage_pct": 79.07,
+          "ci95_low_pct": 64.79,
+          "ci95_high_pct": 88.58,
+          "price_above_interval_pct": 11.63,
+          "price_below_interval_pct": 9.3,
+          "conformal_q_mean": 0.21437
+        },
+        "live_model": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "fixed: ridge",
+          "models_used": {
+            "ridge": 25
+          },
+          "n_products": 43,
+          "outer_folds": 5,
+          "outer_repeats": 5,
+          "covered_per_repeat": [
+            34,
+            35,
+            33,
+            33,
+            34
+          ],
+          "coverage_pct": 78.6,
+          "ci95_low_pct": 64.79,
+          "ci95_high_pct": 88.58,
+          "price_above_interval_pct": 11.16,
+          "price_below_interval_pct": 10.23,
+          "conformal_q_mean": 0.2173
+        }
+      },
+      "gpu": {
+        "published_in_sample": {
+          "target_coverage": 0.8,
+          "conformal_q": 0.15661,
+          "approx_half_width_pct": 17.0,
+          "empirical_coverage_pct": 83.33
+        },
+        "chosen_model": "ridge",
+        "model_rechosen": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "inside each outer fold",
+          "models_used": {
+            "ridge": 5
+          },
+          "n_products": 30,
+          "outer_folds": 5,
+          "outer_repeats": 1,
+          "covered_per_repeat": [
+            24
+          ],
+          "coverage_pct": 80.0,
+          "ci95_low_pct": 62.69,
+          "ci95_high_pct": 90.49,
+          "price_above_interval_pct": 13.33,
+          "price_below_interval_pct": 6.67,
+          "conformal_q_mean": 0.17865
+        },
+        "live_model": {
+          "method": "nested CV grouped by product",
+          "target_coverage": 0.8,
+          "model_choice": "fixed: ridge",
+          "models_used": {
+            "ridge": 25
+          },
+          "n_products": 30,
+          "outer_folds": 5,
+          "outer_repeats": 5,
+          "covered_per_repeat": [
+            24,
+            21,
+            22,
+            24,
+            23
+          ],
+          "coverage_pct": 76.0,
+          "ci95_low_pct": 59.07,
+          "ci95_high_pct": 88.21,
+          "price_above_interval_pct": 16.0,
+          "price_below_interval_pct": 8.0,
+          "conformal_q_mean": 0.16702
+        }
+      }
+    }
+  },
+  "model_a_november_intervals_on_december_prices": [
+    {
+      "slot": "cpu",
+      "chosen_model": "ridge",
+      "n": 42,
+      "in_interval_count": 35,
+      "coverage_80_pct": 83.3
+    },
+    {
+      "slot": "ram",
+      "chosen_model": "random_forest",
+      "n": 25,
+      "in_interval_count": 21,
+      "coverage_80_pct": 84.0
+    },
+    {
+      "slot": "gpu",
+      "chosen_model": "ridge",
+      "n": 30,
+      "in_interval_count": 17,
+      "coverage_80_pct": 56.7
+    }
+  ]
+}

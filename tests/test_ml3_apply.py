@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import csv
+import json
 import shutil
 from pathlib import Path
 
@@ -328,3 +329,30 @@ def test_app_and_api_never_import_ml3_apply_or_regression() -> None:
                     names.add(a.name)
         overlap = names & forbidden
         assert not overlap, f"{path.name} imports forbidden offline ML modules: {sorted(overlap)}"
+
+
+# ---------------------------------------------------------------------------
+# Phase 3.1: out-of-sample interval coverage
+# ---------------------------------------------------------------------------
+def test_out_of_sample_coverage_never_uses_the_test_years() -> None:
+    """Changing only 2024+ scores may change the coverage, never the model choice or interval width."""
+    df = ml3_regression.build_cpu_mt_dataset()
+    base = ml3_apply.out_of_sample_coverage("cpu_mt", df=df)
+    assert base["calibration_years"] == [2022, 2023]
+    assert base["n_fit"] + base["n_calibration"] + base["n_test"] == len(df)
+    assert base["covered"] + base["actual_above_interval"] + base["actual_below_interval"] == base["n_test"]
+    assert base["ci95_low"] <= base["coverage"] <= base["ci95_high"]
+
+    moved = df.copy()
+    moved.loc[moved["release_year"].astype(int) >= config.ML3_NEWGEN_YEAR, "cpu_mt"] += 1e6
+    after = ml3_apply.out_of_sample_coverage("cpu_mt", df=moved)
+    assert (after["chosen_model"], after["conformal_q"]) == (base["chosen_model"], base["conformal_q"])
+    assert after["covered"] == 0 and after["actual_above_interval"] == after["n_test"]
+
+
+def test_live_ml3_interval_width_matches_the_published_snapshot() -> None:
+    sel = ml3_apply.select_model("cpu_mt", "unit_test", save_artifacts=False)
+    path = config.SNAPSHOTS_DIR / "2026-12-16_1" / "models" / "ml3_cpu_mt_2026-12-16_1_metrics.json"
+    published = json.loads(path.read_text(encoding="utf-8"))
+    assert sel["interval"] == published["interval"]
+    assert sel["chosen_model"] == published["chosen_model"]

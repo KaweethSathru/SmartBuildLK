@@ -17,6 +17,7 @@ from typing import Any, Mapping, Optional
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.stats import binomtest
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, r2_score
@@ -113,7 +114,11 @@ def compute_conformal_interval(
     coverage: float = config.ML3_INTERVAL_COVERAGE,
     bootstrap_n: int = 1000,
 ) -> dict[str, Any]:
-    """Section 24.1.6: finite-sample split-conformal half-width ``q`` and bootstrap coverage."""
+    """Section 24.1.6: finite-sample split-conformal half-width ``q`` and bootstrap coverage.
+
+    ``in_cal_coverage`` and the bootstrap figures reuse the residuals that set ``q``, so they are
+    in-sample and reach the target by construction. ``out_of_sample_coverage`` is the honest check.
+    """
     res = np.asarray(abs_residuals, dtype=float)
     n_cal = len(res)
     if n_cal == 0:
@@ -138,6 +143,65 @@ def compute_conformal_interval(
         "bootstrap_coverage_mean": round(float(np.mean(boot_covs)), 4),
         "bootstrap_ci_low": round(float(np.percentile(boot_covs, 2.5)), 4),
         "bootstrap_ci_high": round(float(np.percentile(boot_covs, 97.5)), 4),
+    }
+
+
+def out_of_sample_coverage(
+    metric: str,
+    *,
+    df: Optional[pd.DataFrame] = None,
+    test_from_year: int = config.ML3_NEWGEN_YEAR,
+    calibration_years: int = config.ML3_COVERAGE_CALIBRATION_YEARS,
+    coverage: float = config.ML3_INTERVAL_COVERAGE,
+) -> dict[str, Any]:
+    """Interval coverage on parts that played no role in fitting, model choice or interval width.
+
+    Repeats the live procedure one step back in time: fit on the oldest parts, choose the model and
+    set ``q`` on the ``calibration_years`` before ``test_from_year``, refit on everything before
+    ``test_from_year``, then count how many parts from ``test_from_year`` on fall inside
+    ``prediction +/- q``. ``without_refit`` gives the same count for the model that set ``q``.
+    """
+    num_cols, cat_cols, target_col = _metric_feature_spec(metric)
+    data = _build_training_df(metric) if df is None else df
+    X = data[list(num_cols) + list(cat_cols)]
+    y = data[target_col].astype(float).to_numpy()
+    year = data["release_year"].astype(int).to_numpy()
+    cal_from = int(test_from_year) - int(calibration_years)
+    fit_m, cal_m, test_m = year < cal_from, (year >= cal_from) & (year < test_from_year), year >= test_from_year
+    counts = {"n_fit": int(fit_m.sum()), "n_calibration": int(cal_m.sum()), "n_test": int(test_m.sum())}
+    if counts["n_fit"] < 10 or counts["n_calibration"] < 3 or counts["n_test"] < 3:
+        raise ValueError(f"Too few rows for the {metric} coverage check: {counts}")
+
+    bundles = {c: _fit_candidate_bundle(c, X[fit_m], y[fit_m], num_cols, cat_cols) for c in SIMPLICITY_ORDER}
+    cal_preds = {c: _predict_bundle(b, X[cal_m]) for c, b in bundles.items()}
+    chosen = choose_best_candidate({c: {"mape": _mape_pct(y[cal_m], p)} for c, p in cal_preds.items()})
+    q = float(compute_conformal_interval(np.abs(y[cal_m] - cal_preds[chosen]), coverage, bootstrap_n=1)["conformal_q"])
+
+    def _count(bundle: Mapping[str, Any]) -> dict[str, Any]:
+        # Live estimates are clipped at 0 before the interval is added.
+        err = y[test_m] - np.maximum(0.0, _predict_bundle(bundle, X[test_m]))
+        k = int(np.sum(np.abs(err) <= q))
+        ci = binomtest(k, len(err)).proportion_ci(method="wilson")
+        return {
+            "covered": k,
+            "coverage": round(k / len(err), 4),
+            "ci95_low": round(float(ci.low), 4),
+            "ci95_high": round(float(ci.high), 4),
+            "actual_above_interval": int(np.sum(err > q)),
+            "actual_below_interval": int(np.sum(err < -q)),
+        }
+
+    refit = _fit_candidate_bundle(chosen, X[~test_m], y[~test_m], num_cols, cat_cols)
+    return {
+        "method": "earlier years set the interval, later years test it",
+        "target_coverage": float(coverage),
+        "calibration_years": [cal_from, int(test_from_year) - 1],
+        "test_from_year": int(test_from_year),
+        **counts,
+        "chosen_model": chosen,
+        "conformal_q": q,
+        **_count(refit),
+        "without_refit": _count(bundles[chosen]),
     }
 
 

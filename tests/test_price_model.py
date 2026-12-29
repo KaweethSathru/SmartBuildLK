@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import math
 import shutil
 from pathlib import Path
@@ -258,3 +259,46 @@ def test_api_fair_prices_endpoint_and_meta_gates() -> None:
 
         # Invalid slot -> HTTP 400
         assert client.get("/api/analytics/fair-prices", params={"slot": "invalid"}).status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Phase 3.1: out-of-sample interval coverage
+# ---------------------------------------------------------------------------
+def test_nested_coverage_holds_out_whole_groups_and_ignores_held_out_prices(
+    real_cats: dict[ShopId, list[Part]],
+) -> None:
+    table = price_model.build_training_table(real_cats, "gpu")
+    jobs = price_model.nested_coverage_jobs(table, "gpu", model_name="ridge", outer_repeats=2, cv_repeats=1)
+    n = int((~table["price_flagged"].astype(bool)).sum())
+    for repeat in (jobs[:5], jobs[5:]):
+        assert sorted(i for job in repeat for i in job[3]) == list(range(n))
+    for train_df, _, tr, te, *_ in jobs:
+        assert set(train_df["group_id"].iloc[tr]).isdisjoint(train_df["group_id"].iloc[te])
+
+    # Moving only the held-out prices shifts their errors one for one and leaves the width alone.
+    train_df, slot, tr, te, *rest = jobs[0]
+    base = price_model._nested_fold(train_df, slot, tr, te, *rest)
+    moved_df = train_df.copy()
+    moved_df.loc[te, "y"] += 5.0
+    moved = price_model._nested_fold(moved_df, slot, tr, te, *rest)
+    assert moved["q"] == base["q"]
+    np.testing.assert_allclose(moved["error"], base["error"] + 5.0)
+
+    res = price_model.nested_interval_coverage(table, "gpu", model_name="ridge", outer_repeats=2, cv_repeats=1)
+    assert res["n_products"] == n and res["models_used"] == {"ridge": 10}
+    assert res["coverage_pct"] == pytest.approx(100.0 * sum(res["covered_per_repeat"]) / (2 * n), abs=0.01)
+    total = res["coverage_pct"] + res["price_above_interval_pct"] + res["price_below_interval_pct"]
+    assert total == pytest.approx(100.0, abs=0.02)
+
+
+def test_live_model_a_interval_width_matches_the_published_snapshot() -> None:
+    sid = "2026-12-16_1"
+    proc = config.SNAPSHOTS_DIR / sid / "processed"
+    cats = {s: data_loader.load_catalogue_from_path(proc / f"catalogue_{s}.csv") for s in ("shop_a", "shop_b")}
+    metrics = json.loads(
+        (config.SNAPSHOTS_DIR / sid / "models" / f"price_model_{sid}_metrics.json").read_text(encoding="utf-8")
+    )
+    for slot in ("cpu", "gpu"):
+        info = metrics["slots"][slot]
+        oof = price_model.fit_and_predict_oof(price_model.build_training_table(cats, slot), slot, info["chosen_model"])
+        assert round(float(oof["conformal_q"].iloc[0]), 5) == info["interval"]["conformal_q"]

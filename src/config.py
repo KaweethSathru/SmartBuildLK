@@ -394,6 +394,7 @@ ML3_NEWGEN_YEAR: int = 2024
 ML3_MIN_NEWGEN_R2: float = 0.60             # [ASSUMPTION] 24.1.5
 ML3_MAX_NEWGEN_MAPE: float = 25.0           # [ASSUMPTION] 24.1.5 (%)
 ML3_INTERVAL_COVERAGE: float = 0.80         # [ASSUMPTION] 24.1.6 split-conformal coverage
+ML3_COVERAGE_CALIBRATION_YEARS: int = 2      # [ASSUMPTION] years before ML3_NEWGEN_YEAR that set the interval in the out-of-sample coverage check
 ML3_ESTIMATES_IN_REFERENCE_SET: bool = True # [ASSUMPTION] 24.1.8
 
 # Model A — Fair Price Model / hedonic pricing (v3.6 Addendum Section 24.2 & 28.1)

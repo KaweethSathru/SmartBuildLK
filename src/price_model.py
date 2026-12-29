@@ -32,6 +32,7 @@ from typing import Any, Iterator, Literal, Mapping, Optional
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.stats import binomtest
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.impute import SimpleImputer
@@ -353,7 +354,11 @@ def compute_oof_conformal_q(
     *,
     coverage: float = config.PRICE_MODEL_INTERVAL_COVERAGE,
 ) -> tuple[float, float]:
-    """Finite-sample conformal quantile ``q`` on ``|y - fair_log|`` and empirical coverage (%)."""
+    """Finite-sample conformal quantile ``q`` on ``|y - fair_log|`` and empirical coverage (%).
+
+    The coverage is measured on the residuals that set ``q``, so it is in-sample and reaches the
+    target by construction. ``nested_interval_coverage`` is the honest check.
+    """
     n = len(y_true_log)
     if n == 0:
         return 0.0, 0.0
@@ -608,6 +613,135 @@ def fit_and_predict_oof(
 
     out_df = pd.DataFrame(out_rows).sort_values("norm_name", ignore_index=True)
     return out_df
+
+
+def _split_and_regroup_brands(
+    train_df: pd.DataFrame, tr: np.ndarray, te: np.ndarray,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Outer train/test rows with the rare-brand rule re-applied from the outer training rows only."""
+    a, b = train_df.iloc[tr].reset_index(drop=True), train_df.iloc[te].reset_index(drop=True)
+    if "brand" in a.columns:
+        counts = a["brand"].value_counts()
+        keep = set(counts[counts >= 3].index)
+        for part in (a, b):
+            part["brand"] = part["brand"].where(part["brand"].isin(keep), "other")
+    return a, b
+
+
+def _nested_fold(
+    train_df: pd.DataFrame,
+    slot: str,
+    tr: np.ndarray,
+    te: np.ndarray,
+    model_name: Optional[str],
+    cv_repeats: int,
+    seed: int,
+    coverage: float,
+) -> dict[str, Any]:
+    """One outer fold: set ``q`` by grouped CV on the training rows, then test the held-out rows."""
+    outer_train, outer_test = _split_and_regroup_brands(train_df, tr, te)
+    chosen = model_name or str(
+        evaluate_candidates(outer_train, slot, cv_repeats=cv_repeats, seed=seed, min_rows=0)["chosen_model"]
+    )
+    oof = fit_and_predict_oof(outer_train, slot, chosen, cv_repeats=cv_repeats, seed=seed, coverage=coverage)
+    q = float(oof["conformal_q"].iloc[0])
+    num_cols, cat_cols, tok_cols, _ = active_feature_columns(outer_train, slot)
+    cols = num_cols + cat_cols + tok_cols
+    pipe = _make_pipeline(chosen, num_cols, cat_cols, tok_cols, seed=seed)
+    pipe.fit(outer_train[cols], outer_train["y"].to_numpy(dtype=float))
+    return {
+        "test_idx": te,
+        "error": outer_test["y"].to_numpy(dtype=float) - pipe.predict(outer_test[cols]),
+        "q": q,
+        "model": chosen,
+    }
+
+
+def nested_interval_coverage(
+    table: pd.DataFrame,
+    slot: str,
+    *,
+    model_name: Optional[str] = None,
+    outer_repeats: int = config.PRICE_MODEL_CV_REPEATS,
+    cv_repeats: int = config.PRICE_MODEL_CV_REPEATS,
+    seed: int = config.RANDOM_SEED,
+    coverage: float = config.PRICE_MODEL_INTERVAL_COVERAGE,
+    n_jobs: int = 1,
+) -> dict[str, Any]:
+    """Interval coverage on products that played no role in fitting or interval width.
+
+    Outer 5-fold CV grouped like the live model holds out products. The inner grouped CV on the
+    remaining products sets ``q`` exactly as ``fit_and_predict_oof`` does. With ``model_name=None``
+    the model is also chosen inside each outer fold. Covers new products at the same date; it does
+    not cover later price changes.
+    """
+    jobs = nested_coverage_jobs(
+        table, slot, model_name=model_name, outer_repeats=outer_repeats,
+        cv_repeats=cv_repeats, seed=seed, coverage=coverage,
+    )
+    folds = joblib.Parallel(n_jobs=n_jobs)(joblib.delayed(_nested_fold)(*job) for job in jobs)
+    return summarise_nested_coverage(folds, outer_repeats=outer_repeats, model_name=model_name, coverage=coverage)
+
+
+def nested_coverage_jobs(
+    table: pd.DataFrame,
+    slot: str,
+    *,
+    model_name: Optional[str] = None,
+    outer_repeats: int = config.PRICE_MODEL_CV_REPEATS,
+    cv_repeats: int = config.PRICE_MODEL_CV_REPEATS,
+    seed: int = config.RANDOM_SEED,
+    coverage: float = config.PRICE_MODEL_INTERVAL_COVERAGE,
+) -> list[tuple[Any, ...]]:
+    """Independent ``_nested_fold`` argument tuples, ordered by outer repeat."""
+    train_df = table.loc[~table["price_flagged"].astype(bool)].reset_index(drop=True)
+    groups = train_df["group_id"].to_numpy()
+    n_splits = min(5, int(train_df["group_id"].nunique()))
+    return [
+        (train_df, slot, tr, te, model_name, int(cv_repeats), int(seed), float(coverage))
+        for r in range(outer_repeats)
+        for tr, te in iter_shuffled_group_splits(groups, n_splits, int(seed) + r)
+    ]
+
+
+def summarise_nested_coverage(
+    folds: list[dict[str, Any]],
+    *,
+    outer_repeats: int,
+    model_name: Optional[str],
+    coverage: float = config.PRICE_MODEL_INTERVAL_COVERAGE,
+) -> dict[str, Any]:
+    """Pool ``_nested_fold`` results; every product is tested once per outer repeat."""
+    n_splits = len(folds) // outer_repeats
+    n = sum(len(f["test_idx"]) for f in folds[:n_splits])
+    covered = np.zeros((outer_repeats, n), dtype=bool)
+    above = below = 0
+    for i, f in enumerate(folds):
+        r = i // n_splits
+        covered[r, f["test_idx"]] = np.abs(f["error"]) <= f["q"]
+        above += int(np.sum(f["error"] > f["q"]))
+        below += int(np.sum(f["error"] < -f["q"]))
+    per_repeat = covered.sum(axis=1)
+    mean_cov = float(covered.mean())
+    ci = binomtest(int(round(mean_cov * n)), n).proportion_ci(method="wilson")
+    qs = [f["q"] for f in folds]
+    picks = [f["model"] for f in folds]
+    return {
+        "method": "nested CV grouped by product",
+        "target_coverage": float(coverage),
+        "model_choice": "inside each outer fold" if model_name is None else f"fixed: {model_name}",
+        "models_used": {m: picks.count(m) for m in sorted(set(picks))},
+        "n_products": n,
+        "outer_folds": n_splits,
+        "outer_repeats": int(outer_repeats),
+        "covered_per_repeat": [int(v) for v in per_repeat],
+        "coverage_pct": round(mean_cov * 100.0, 2),
+        "ci95_low_pct": round(float(ci.low) * 100.0, 2),
+        "ci95_high_pct": round(float(ci.high) * 100.0, 2),
+        "price_above_interval_pct": round(above / (n * outer_repeats) * 100.0, 2),
+        "price_below_interval_pct": round(below / (n * outer_repeats) * 100.0, 2),
+        "conformal_q_mean": round(float(np.mean(qs)), 5),
+    }
 
 
 def _ensure_catalogue_columns_on_disk(path: Path) -> None:
