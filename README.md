@@ -1,125 +1,223 @@
 # SmartBuildLK
 
-**ML & CP-SAT Desktop PC Component Recommendation System for Sri Lanka**
+**Prescriptive analytics, supported by machine learning, for choosing desktop PC parts in Sri Lanka**
 
-SmartBuildLK is an academic decision-support prototype for first-time PC builders. Using dated price lists from two local Sri Lankan computer shops (Shop A and Shop B), it recommends a complete, compatible desktop PC build from a single shop's catalogue (never mixing shops), checks compatibility (`R1`–`R10`), estimates peak power and PSU load, scores suitability across use-specific performance metrics, explains every choice in plain language, supports manual edits/soft locks/auto-fix, and exports CSV and ReportLab PDF summaries.
+SmartBuildLK recommends a complete, compatible desktop PC for a given use and budget, using dated price lists from two Sri Lankan shops: **Gamestreet** (`shop_a`) and **MSK Computers** (`shop_b`). It is an academic decision-support prototype for first-time PC builders.
 
-> **Academic Prototype Disclaimer:** SmartBuildLK is an academic decision-support tool. It does **not** guarantee real-world game FPS, check live store stock or availability, or verify out-of-scope physical details (BIOS versions, chipset-generation BIOS updates, PSU cable connectors, motherboard M.2/SATA port counts, RAM clearance under air coolers, or case airflow).
->
-> **Synthetic Data Mode (`DATA_SOURCE = "sample"`):** While `src/config.py` has `DATA_SOURCE = "sample"`, the app runs on clearly labelled **SYNTHETIC DATA** (`data/sample/SYNTHETIC_DATA_*`) for development and testing. Switch to `DATA_SOURCE = "real"` only after populating the verified manufacturer specifications in `data/manual_entry/`.
+- **Auto Build** recommends one build for a use, budget, storage mode and style (*Best Performance* or *Best Value*). Every build comes from a single shop. You can swap or lock parts, let the system fix a conflict, and try other budgets.
+- **Manual Build** checks a build you pick yourself and compares what it costs at each shop.
+- **Admin** (`/admin`) loads new shop price lists, checks them, and publishes them as a new data snapshot. The previous snapshot can be restored.
+
+Results can be exported as CSV or PDF.
+
+> **What it does not do.** SmartBuildLK does not guarantee real game FPS, does not check stock, and does not verify BIOS versions, PSU cable connectors, motherboard M.2/SATA port counts, RAM clearance under air coolers, or case airflow.
 
 ---
 
-## 1. Setup
+## 1. How it works
 
-Requires **Python 3.10+** (developed and tested on Python 3.14.4).
+The recommendation itself is **prescriptive**: it comes from fixed compatibility rules and an optimiser, not from a trained model.
+
+1. **Rules `R1`–`R13`** decide whether parts work together. A part with a missing safety-critical value is excluded, never guessed.
+2. **Scoring** rates each part for the chosen use, relative to the parts these two shops stock.
+3. **OR-Tools CP-SAT** picks the best valid build at each shop within the budget.
+4. **The two-shop rule** picks the higher score, or the cheaper build when the scores are within 2% of each other.
+
+Machine learning supports this in three places. Each model runs offline during a data refresh, and the first two are used only where they pass an accuracy check.
+
+| Model | What it does | Measured result | How it is used |
+|---|---|---|---|
+| **ML-3** benchmark estimates | Estimates missing CPU multi-thread scores (`cpu_mt`) | 14.4% average error on 2024 and newer CPUs | Fills 11 listings and is labelled "Estimated". GPU compute estimates fail the check (32.1% error) and are not used. |
+| **Model A** fair price | Estimates the expected price of a part from its specifications | December: CPU 12.5% and GPU 9.4% average error | Shown beside the listed price. It does not affect the recommendation. RAM is withheld in December (15.6%, limit 15%). |
+| **Model B** product matching | Links new shop listings to known products | See [Matching](#matching-on-original-shop-names) | Suggests links during a refresh. Exact names link first and uncertain links go to a person. |
+
+---
+
+## 2. Setup
+
+You need **Python 3.10+** (developed on 3.14.4) and **Node.js** (developed on 26.15) on Windows PowerShell.
 
 ```powershell
-# Create and activate virtual environment
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# Install pinned dependencies
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+
+cd frontend
+npm.cmd install
+cd ..
 ```
+
+## 3. Running the app
+
+```powershell
+.\start_dev.ps1
+```
+
+This starts the FastAPI backend on `http://127.0.0.1:8000` and the React app on **`http://localhost:5173`**. To start them separately:
+
+```powershell
+.\.venv\Scripts\uvicorn.exe api.main:app --reload --port 8000   # terminal 1
+cd frontend; npm.cmd run dev                                    # terminal 2
+```
+
+**Admin page.** Set a token in the same terminal before starting the backend, then open `http://localhost:5173/admin` and sign in with it. Without a token the admin API is switched off. The backend does not read `.env` files itself.
+
+```powershell
+$env:SMARTBUILDLK_ADMIN_TOKEN = "choose-a-long-random-value"
+.\start_dev.ps1
+```
+
+**Older interface.** The first version of the interface still runs with `streamlit run app/app.py`. It has no admin page.
 
 ---
 
-## 2. Running the App, Tests, and Notebooks
+## 4. Updating prices (Admin)
 
-### Launch the Streamlit Dashboard
+Each update creates a versioned snapshot in `data/snapshots/`. The app keeps serving the live snapshot until a new one is published.
+
+1. **Upload** the two shop Excel files (sheet `PC Shop Inventory`, 10 MB at most each). The files are validated, cleaned and linked to known products.
+2. **Review** uncertain product links, and enter any missing specifications with a manufacturer link.
+3. **Rebuild** the catalogues, ML-3 estimates, reference set, tiers and fair prices. Retraining Model B is optional.
+4. **Check** the publish gate (24 benchmark requests, 48 solves, no rule violations allowed) and the report of what changed.
+5. **Publish**, or **roll back** to the previous snapshot. Publishing is refused if any checked file changed after the gate ran.
+
+| Snapshot | Gamestreet | MSK Computers | Status |
+|---|---:|---:|---|
+| `2026-11-14_1` | 287 products | 289 products | Previous |
+| `2026-12-16_1` | 278 products | 279 products | Live |
+
+### Data files
+
+- **`data/raw/`** holds the shop price lists and public datasets. It is git-ignored and must never be edited or published. For a fresh clone, add these files yourself.
+- **`data/manual_entry/`** holds specifications taken from manufacturer pages, each with `source_url` and `date_verified`:
+  - `01_cpus`: `processor_power_w` (maximum sustained power), cores, threads, integrated graphics, boxed cooler
+  - `02_motherboards`: `form_factor`, `memory_type`
+  - `03_gpus`: `length_mm`, `board_power_w`, `recommended_psu_w`
+  - `04_cases`: `drive_bays_3_5`, `drive_bays_2_5` and clearances (needed for SSD + HDD builds)
+  - `05_ml3_features`: CPU features used by ML-3
+- **`data/evaluation/`** holds the completed human audit sheets. They are evidence and are never edited.
+
+### Rebuilding the original baseline
+
+These commands rebuild the first catalogues in `data/processed/`. They overwrite tracked files and do not change the live app, which reads `data/snapshots/`.
+
 ```powershell
-# With .venv activated (or directly via .\.venv\Scripts\streamlit.exe run app/app.py)
-streamlit run app/app.py
+python -m src.matching        # catalogues from the raw shop files
+python -m src.reference_set   # pooled reference set
+python -m src.tiers           # percentile tiers and the K-Means comparison
 ```
 
-### Run the Automated Test Suite (`pytest`)
-```powershell
-# With .venv activated (or directly via .\.venv\Scripts\python.exe -m pytest -v)
-pytest -v
-```
-
-### Execute All Data Science Notebooks
-```powershell
-# Register the project virtual environment as a Jupyter kernel (once)
-.\.venv\Scripts\python.exe -m ipykernel install --user --name smartbuildlk --display-name "SmartBuildLK (.venv)"
-
-.\.venv\Scripts\python.exe -m jupyter nbconvert --to notebook --execute --inplace `
-  --ExecutePreprocessor.kernel_name=smartbuildlk `
-  notebooks/01_dataset_audit.ipynb `
-  notebooks/02_cleaning_and_matching.ipynb `
-  notebooks/03_exploratory_analysis.ipynb `
-  notebooks/04_cpu_gpu_tiers.ipynb `
-  notebooks/05_regression_and_optional_mlp.ipynb `
-  notebooks/06_evaluation.ipynb
-```
+For development without shop files, set `DATA_SOURCE = "sample"` in `src/config.py`. The app then runs on generated parts and is clearly marked **SYNTHETIC DATA**.
 
 ---
 
-## 3. Real Shop Files, Manual-Entry Data & Refreshing the Market Reference Set
+## 5. Results
 
-### Placing Real Shop Files
-1. Place the original partner shop Excel files (`PC_Shop_1_price.xlsx` for Shop A and `PC_Shop_2_price.xlsx` for Shop B, sheet `"PC Shop Inventory"`) and audited raw datasets inside `data/raw/`.
-2. **Never edit files in `data/raw/`.** The `data/raw/` directory is excluded in `.gitignore` so partner shop price lists are never republished or committed to public repositories (Section 19).
+### Optimiser
 
-### Entering Drive-Bay, Cooler, GPU, and CPU-Power Data (`data/manual_entry/`)
-Public datasets and shop sheets lack several safety-critical fields (`processor_power_w`, `board_power_w`, GPU `length_mm`, motherboard `form_factor`/`memory_type`, and case `drive_bays_3_5`/`drive_bays_2_5`). SmartBuildLK **never guesses or zero-fills** missing critical fields — parts with unknown critical values remain `unverified` and excluded until entered from official manufacturer pages with `source_url` and `date_verified`.
+- **No violations:** 120 solves on sample data broke no rule, budget or storage limit, in a median of 0.05 seconds. The publish gate found none in 48 solves on each real snapshot.
+- **Better than simple methods:** for 1080p gaming at LKR 450,000 (sample data), it scored 0.759. Spending the most on the GPU scored 0.595, random valid builds 0.395, and the cheapest valid build 0.042.
+- **A bigger budget never lowers a shop's score** for the same request (628 solves, 0 drops).
+- **Mostly stable when the use weights change:** moving one weight by up to 20% changed 21 of 336 builds, 20 of them for video editing.
+- **Prices matter:** with the same budgets, 17 of 24 benchmark builds changed at least one part between November and December, and the recommended shop changed for 10.
 
-Populate the priority CSV templates generated in `data/manual_entry/` (Section 23.7):
-1. `01_cpus_manual_entry.csv` — `processor_power_w` (**maximum sustained power**: Intel *Maximum Turbo Power* or AMD *PPT*/TDP), `power_definition`, `boxed_cooler_included`, `integrated_graphics`, Intel `cores`/`threads`.
-2. `02_motherboards_manual_entry.csv` — missing `form_factor` (`ATX`, `EATX`, `Micro ATX`, `Mini ITX`) and ambiguous LGA1700 `memory_type` (`DDR4`/`DDR5`).
-3. `03_gpus_manual_entry.csv` — per-card `length_mm`, chip `board_power_w`, and `recommended_psu_w`.
-4. `04_cases_manual_entry.csv` — verified `drive_bays_3_5` and `drive_bays_2_5` (required to unlock `SSD + HDD (Mixed)` mode and SATA SSDs under `R10`). *(Air cooler sockets, height, and supported power are already provided in the supplied shop Excel files; for any new cooler without them, record from the manufacturer page.)*
+### Interval accuracy
 
-### Refreshing Catalogues, Market Reference Set, and Tiers
-Whenever shop lists or manual-entry files are updated:
-```powershell
-# 1. Clean shop prices, parse names, build catalogues & manual-entry templates
-.\.venv\Scripts\python.exe -m src.matching
+ML-3 and Model A show an 80% range around each estimate. The coverage of about 83% to 85% stored with the models, including the "80% Coverage" on the Admin page, is **in-sample**: it is measured on the same data that set the width. On parts that played no role in setting it, coverage is lower:
 
-# 2. Rebuild the pooled market reference set (shop-stocked parts with verified scores)
-.\.venv\Scripts\python.exe -m src.reference_set
+| Interval | In-sample | Out-of-sample |
+|---|---:|---:|
+| ML-3 `cpu_mt`, 2024 and newer CPUs | 83.3% | **72.2%** (26/36, 95% CI 56.0% to 84.2%) |
+| Model A, November: CPU / GPU / RAM | 83.3% / 84.8% / 84.4% | 79.1% / 81.8% / 82.5% |
+| Model A, December: CPU / GPU | 83.7% / 83.3% | 78.6% / 76.0% |
 
-# 3. Recompute percentile-band tiers (primary) and K-Means comparison artifacts
-.\.venv\Scripts\python.exe -m src.tiers
-```
-Then set `DATA_SOURCE = "real"` in `src/config.py` (or regenerate development sample data with `python -m src.sample_data` followed by `python -m src.reference_set` and `python -m src.tiers`).
+All 10 ML-3 misses scored above the range, so ML-3 tends to underestimate new CPUs. Prices also move: November ranges covered only 17 of 30 GPUs at December prices.
+
+### Matching on original shop names
+
+MSK Computers' product names were standardised by hand to match Gamestreet's, so the 269 (November) and 259 (December) shared products are counted **after** that step. On the original names, exact matching links 151 (56.1%) and 142 (54.8%).
+
+On the 118 shared November products whose original names do not match exactly:
+
+| Method | Correct links | Wrong links |
+|---|---:|---:|
+| Fuzzy matching, tuned | 106 | 3 |
+| Model B, live version | 89 | 0 |
+| Model B retrained on original names (cross-validated) | 113 | 0 |
+
+The live Model B is safe but misses 28 renamed products. The retrained version is an evaluation result and is not in use.
+
+### Data quality
+
+| Human audit | Accuracy | 95% CI |
+|---|---:|---|
+| Product and benchmark matching | 58/60 = 96.7% | 88.6% to 99.1% |
+| Manual entry: hardware values | **26/28 = 92.9%** | 77.4% to 98.0% |
+| Manual entry: all fields, including links | **23/28 = 82.1%** | 64.4% to 92.1% |
+| Motherboard size read from the name | 15/15 = 100% | 79.6% to 100% |
+
+The manual-entry figures are revised. The audit first recorded 28/28 and 25/28, but a later review found two wrong hardware values in rows it had passed. The review did not re-check every value, so 26/28 counts known errors only.
+
+### Not done
+
+The expert and usability studies are deferred, so the use weights are assumptions rather than expert-derived. A model that would have learned them from experts (Model C) was dropped. The two price snapshots are 32 days apart, which is not enough to show a trend.
+
+**Full results:** `reports/data_quality_audit_summary.md`, `reports/real_name_matching_summary.md`, `reports/interval_coverage_summary.json`, and notebooks `06` to `09`. Design decisions are in `DECISIONS.md` and progress is in `PROGRESS.md`.
 
 ---
 
-## 4. Architecture & Module Map
+## 6. Tests and notebooks
 
-Pure-Python domain logic lives strictly in `src/`; `app/app.py` is presentation-only and contains **no** business rules.
+```powershell
+python -m pytest                                          # 395 backend tests
+python -m pytest reports/test_real_name_matching_eval.py  # 6 tests for the matching evaluation
 
-| Module | Responsibility |
+cd frontend
+npm.cmd run test        # 17 Vitest tests
+npm.cmd run typecheck   # TypeScript
+```
+
+The backend suite takes over 10 minutes in one process. Some tests read `data/raw/`, so they need the raw files.
+
+Notebooks `06` to `09` only read data, and save figures to `reports/`:
+
+```powershell
+python -m jupyter nbconvert --to notebook --execute --inplace `
+  --ExecutePreprocessor.kernel_name=python3 --ExecutePreprocessor.timeout=1800 `
+  notebooks/06_evaluation.ipynb notebooks/07_price_snapshot_comparison.ipynb `
+  notebooks/08_fair_price_model.ipynb notebooks/09_matching_classifier.ipynb
+```
+
+Notebooks `01` to `05` cover the data audit, matching, exploration, tiers and ML-3. Some of them overwrite files in `data/` or `models/`, so rerun them only when rebuilding the baseline.
+
+Two evaluations run separately: `python reports/real_name_matching_eval.py` and `python reports/interval_coverage_eval.py`.
+
+---
+
+## 7. Code map
+
+All business rules are in `src/`. `api/`, `frontend/` and `app/` only present results.
+
+| Area | Files |
 |---|---|
-| `src/config.py` | Single source of truth for all tunable constants (`USE_PROFILES`, `METRICS`, weights, power margins, tier edges, solver limits, file paths). |
-| `src/models.py` | Immutable dataclasses (`Metric`, `Part`, `Request`, `Build`, `RuleResult`, `SolveResult`, `Recommendation`) and type aliases. |
-| `src/sample_data.py` | Deterministic generator (`RANDOM_SEED = 42`) for clearly labelled `SYNTHETIC_DATA` development catalogues and trap rows. |
-| `src/data_loader.py` | `load_catalogue(shop, source)` with strict `None` parsing for missing values + read-only raw Excel/CSV/JSON helpers. |
-| `src/prices.py` | Interim raw CSV export, LKR integer & ISO date normalisation, normalised-name shop comparison (`PRICE_FLAG_PCT = 8%`). |
-| `src/matching.py` | Category name parsers, URL-cited socket/chipset lookup tables, RapidFuzz candidate review sheet, real catalogue & template builders. |
-| `src/reference_set.py` | `build_reference_set(cat_a, cat_b)` — pooled shop-stocked `(metric, benchmark_key)` population (immune to old external parts). |
-| `src/tiers.py` | `percentile_rank`, `assign_band_tiers` (primary: `percentile_bands` with non-chaining 1% tie rule), and `fit_kmeans_comparison` (evaluated alternative). |
-| `src/ml3_regression.py` | Optional ML-3 benchmark-score regression (Linear baseline vs Random Forest on random & newest-generation splits) and `cpu_mt` proxy check. |
-| `src/rules.py` | Pure compatibility engine (`check_build` returning `R1`–`R10` in order; `compatible_parts` for same-shop edit dropdowns). |
-| `src/power.py` | Pure peak power estimator (`BASE_SYSTEM_W = 50 W`, `HDD_EXTRA_W = 10 W`), PSU load bands (`green`/`amber`/`red`/`fail`), and 1.3× PSU recommendation. |
-| `src/scoring.py` | Use-specific metrics (`metrics_needed`), single eligibility gate (`is_eligible`), saturating multi-use `suitability`, and `balance_indicator`. |
-| `src/optimizer.py` | Deterministic OR-Tools CP-SAT single-shop optimiser (`R1`–`R10`, `ssd_only`/`ssd_hdd`, 3 build styles, soft locks, auto-fix, preference relaxation). |
-| `src/recommender.py` | Two-shop rule (`recommend`, `choose_shop`), dynamic `budget_list`, `what_if`, same-shop `fix_build`, `ssd_only_fallback`, and UI data-coverage helpers. |
-| `src/explain.py` | Template-based plain-language explanations (`explain`) grounded strictly in computed build values + beginner help guide (`part_help_texts`). |
-| `src/export.py` | CSV (`to_csv`) and ReportLab PDF (`to_pdf`) export with mandatory price-date footer and attributions. |
-| `app/app.py` | UI-only Streamlit dashboard (sidebar selection widgets, compatible edit dropdowns, locks, Auto-fix, What-if, Plotly charts, CSV/PDF download, Data coverage tab). |
+| Settings and types | `src/config.py` (every weight, limit and threshold), `src/models.py` |
+| Data | `src/data_loader.py`, `src/prices.py`, `src/matching.py`, `src/reference_set.py`, `src/tiers.py`, `src/sample_data.py`, `src/media.py` |
+| Recommendation | `src/rules.py` (`R1`–`R13`), `src/power.py`, `src/scoring.py`, `src/optimizer.py`, `src/recommender.py`, `src/manual_builder.py` |
+| Explanation and export | `src/explain.py`, `src/analytics.py`, `src/export.py` |
+| Models, offline only | `src/ml3_regression.py`, `src/ml3_apply.py`, `src/price_model.py` (A), `src/match_model.py` (B) |
+| Refresh | `src/refresh_pipeline.py` (13 stages), `src/refresh_jobs.py` (jobs, publish, rollback) |
+| Evaluation, offline only | `src/evaluation.py`, `reports/*_eval.py` |
+| Interfaces | `api/` (FastAPI), `frontend/` (React, TypeScript, Vite, Tailwind), `app/app.py` (Streamlit) |
 
 ---
 
-## 5. Licensing, Attributions & Limitations
+## 8. Licences, attributions and limits
 
-- **Relative Tiers & Percentiles:** Tiers (`percentile_bands`) and percentiles compare only parts stocked by the two partner shops, not every part ever made. Always read the raw benchmark score alongside the percentile.
-- **TechFuelHQ PC Builder Parts Dataset (CC BY 4.0):** Attribution required — *TechFuelHQ PC Builder Parts Dataset (CC BY 4.0). https://techfuelhq.com/tools/pc-builder/*. Used only as a specification spot-check sample.
-- **`docyx/pc-part-dataset` (MIT):** Repository is MIT-licensed; underlying specifications originate from PCPartPicker scraped data (US prices are never used).
-- **`Jr23xd23/gpu-database` (Apache 2.0):** TechPowerUp-derived GPU specification supplement via `dbgpu`; theoretical compute figures are not used as benchmarks.
-- **FPSHQ Open Data (CC BY 4.0 per site):** Used for gaming metrics only (`cpu_gaming`, `gpu_gaming`; GPU `bench_score` is modelled).
-- **Blender Open Data (CC0 1.0 Universal / Public Domain):** Cycles render throughput (`cpu_mt`, `gpu_compute`); proxy for general multi-thread and compute workloads.
-- **Partner Shop Price Lists:** Used strictly for academic study; not republished or used commercially. Every results view and export carries: `Prices as of [date], from [shop]. Availability is not checked.`
+- **Tiers and percentiles** compare only parts stocked by the two shops, not every part made. Read the raw benchmark score as well.
+- **TechFuelHQ PC Builder Parts Dataset (CC BY 4.0).** Attribution: *TechFuelHQ PC Builder Parts Dataset (CC BY 4.0). https://techfuelhq.com/tools/pc-builder/*. Used only to spot-check specifications.
+- **`docyx/pc-part-dataset` (MIT).** The specifications originate from PCPartPicker. Its US prices are never used.
+- **`Jr23xd23/gpu-database` (Apache 2.0).** GPU specifications derived from TechPowerUp. Its theoretical compute figures are not used as benchmarks.
+- **FPSHQ Open Data (CC BY 4.0, per its site).** Used for gaming scores only. Its GPU scores are modelled, not measured.
+- **Blender Open Data (CC0 1.0).** Rendering speed, used as a stand-in for general multi-thread and compute work.
+- **Shop price lists.** Used for academic study only, never republished or used commercially. Every result and export carries: `Prices as of [date], from [shop]. Availability is not checked.`

@@ -273,6 +273,14 @@ def test_summarize_human_audits_real_completed_sheets_immutable() -> None:
     assert me["hardware_specs_only"]["ci_low_pct"] == 87.94 and me["hardware_specs_only"]["ci_high_pct"] == 100.0
     assert {e["audit_id"] for e in me["errors"]} == {"ME001", "ME002", "ME006"}
 
+    # Errors found after the audit (ME008, ME023) lower the figures to report; the originals are kept beside them
+    rv = me["revised_after_review"]
+    assert rv["hardware_specs_only"]["correct"] == 26 and rv["hardware_specs_only"]["pct"] == 92.86
+    assert rv["hardware_specs_only"]["ci_low_pct"] == 77.35 and rv["hardware_specs_only"]["ci_high_pct"] == 98.02
+    assert rv["all_fields"]["correct"] == 23 and rv["all_fields"]["pct"] == 82.14
+    assert rv["all_fields"]["ci_low_pct"] == 64.41 and rv["all_fields"]["ci_high_pct"] == 92.12
+    assert [c["audit_id"] for c in rv["errors_missed_by_audit"]] == ["ME008", "ME023"]
+
     nh = summary["mobo_name_hints"]
     assert nh["n"] == 15 and nh["blank_auditor_cells"] == 0
     assert nh["valid_source_urls_count"] == 15
@@ -290,6 +298,7 @@ def test_summarize_human_audits_real_completed_sheets_immutable() -> None:
     assert saved == summary
     md_text = md_path.read_text(encoding="utf-8")
     assert "58 / 60" in md_text and "59 / 60" in md_text and "28 / 28" in md_text and "15 / 15" in md_text
+    assert "26 / 28" in md_text and "23 / 28" in md_text
 
 
 # ---------------------------------------------------------------------------

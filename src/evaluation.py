@@ -1720,6 +1720,29 @@ def _group_accuracy(df: pd.DataFrame, group_col: str, ok_mask: pd.Series) -> dic
     return out
 
 
+# Errors found after the human audit in rows the auditor had marked TRUE (DECISIONS.md, 2026-12-28).
+# The audit CSVs stay unchanged as evidence, so the later findings are recorded here.
+MANUAL_ENTRY_REVIEW_DATE: str = "2026-12-28"
+MANUAL_ENTRY_REVIEW_CORRECTIONS: tuple[dict[str, str], ...] = (
+    {
+        "audit_id": "ME008",
+        "part_id": "shop_a:cpu:0038",
+        "product": "Intel Core Ultra 7 270K Plus",
+        "fields": "cores, threads",
+        "recorded": "8 cores, 16 threads",
+        "corrected": "24 cores, 24 threads",
+    },
+    {
+        "audit_id": "ME023",
+        "part_id": "shop_a:case:0017",
+        "product": "Corsair 3200D RS ARGB",
+        "fields": "max_cooler_height_mm, source_url",
+        "recorded": "170 mm (the link opened a different case)",
+        "corrected": "165 mm",
+    },
+)
+
+
 def summarize_human_audits(eval_dir: Optional[Path] = None) -> dict[str, Any]:
     """Read-only aggregator for the 3 completed Section A.4 human-audit CSVs (never modifies CSVs)."""
     base_dir = eval_dir if eval_dir is not None else config.EVALUATION_DIR
@@ -1795,6 +1818,14 @@ def summarize_human_audits(eval_dir: Optional[Path] = None) -> dict[str, Any]:
             }
         )
 
+    # Revised accuracy: also count the errors a later review found in rows marked TRUE
+    corrected_ids = {c["audit_id"] for c in MANUAL_ENTRY_REVIEW_CORRECTIONS}
+    me_missed = me_df["audit_id"].isin(corrected_ids)
+    for c in MANUAL_ENTRY_REVIEW_CORRECTIONS:
+        row_parts = me_df.loc[me_df["audit_id"] == c["audit_id"], "part_id"]
+        if len(row_parts) != 1 or c["part_id"] not in str(row_parts.iloc[0]).split(";"):
+            raise ValueError(f"{c['audit_id']} in {me_path.name} is not the reviewed part {c['part_id']}")
+
     manual_entry_summary = {
         "file": me_path.name,
         "n": int(len(me_df)),
@@ -1803,6 +1834,16 @@ def summarize_human_audits(eval_dir: Optional[Path] = None) -> dict[str, Any]:
         "raw_audit_date_formats": me_date_fmts,
         "all_fields": _wilson_ci(int(me_all_ok.sum()), len(me_df)),
         "hardware_specs_only": _wilson_ci(int(me_hw_ok.sum()), len(me_df)),
+        "revised_after_review": {
+            "review_date": MANUAL_ENTRY_REVIEW_DATE,
+            "all_fields": _wilson_ci(int((me_all_ok & ~me_missed).sum()), len(me_df)),
+            "hardware_specs_only": _wilson_ci(int((me_hw_ok & ~me_missed).sum()), len(me_df)),
+            "errors_missed_by_audit": [dict(c) for c in MANUAL_ENTRY_REVIEW_CORRECTIONS],
+            "note": (
+                "The review checked source links and did not re-check every hardware field, "
+                "so these figures count known errors only and could still be too high."
+            ),
+        },
         "errors": me_errors,
         "by_source_file": _group_accuracy(me_df, "source_file", me_all_ok),
     }
@@ -1877,6 +1918,7 @@ def write_human_audit_summary(
 
     m = summary["matching"]
     me = summary["manual_entry"]
+    rv = me["revised_after_review"]
     nh = summary["mobo_name_hints"]
     ov = summary["overall"]
 
@@ -1906,11 +1948,27 @@ def write_human_audit_summary(
         "|---|---:|---|---:|---:|---|",
         _fmt_row(m["file"], m["n"], "Strict match accuracy", m["strict"]),
         _fmt_row(m["file"], m["n"], "Material accuracy (excl. benign compute-equivalent `M020`)", m["material"]),
-        _fmt_row(me["file"], me["n"], "All-fields accuracy (incl. `source_url`)", me["all_fields"]),
-        _fmt_row(me["file"], me["n"], "Hardware-specs-only accuracy (excl. `source_url`-only flags)", me["hardware_specs_only"]),
+        _fmt_row(me["file"], me["n"], "**Revised** hardware-specs accuracy", rv["hardware_specs_only"]),
+        _fmt_row(me["file"], me["n"], "**Revised** all-fields accuracy (incl. `source_url`)", rv["all_fields"]),
+        _fmt_row(me["file"], me["n"], "Original audit: hardware specs (superseded)", me["hardware_specs_only"]),
+        _fmt_row(me["file"], me["n"], "Original audit: all fields (superseded)", me["all_fields"]),
         _fmt_row(nh["file"], nh["n"], "Motherboard form-factor name-hint accuracy", nh["accuracy"]),
         "",
-        "## Breakdowns",
+        "**Use the revised manual-entry figures.** "
+        f"On {rv['review_date']} a later review found {len(rv['errors_missed_by_audit'])} wrong hardware values "
+        "in rows the human audit had marked correct:",
+        "",
+        "| Audit row | Product | Field | Recorded | Corrected |",
+        "|---|---|---|---|---|",
+        *(
+            f"| `{c['audit_id']}` | {c['product']} | {c['fields']} | {c['recorded']} | {c['corrected']} |"
+            for c in rv["errors_missed_by_audit"]
+        ),
+        "",
+        f"{rv['note']} Both values are corrected in `data/manual_entry/`. "
+        "The published snapshots `2026-11-14_1` and `2026-12-16_1` keep the old values, because published snapshots are not edited.",
+        "",
+        "## Breakdowns (original audit marks)",
         "",
         f"- **Matching by slot:** {slot_bits}",
         f"- **Matching by `match_method`:** {method_bits}",
@@ -1927,7 +1985,7 @@ def write_human_audit_summary(
         "2. **`M020` (`INTEL CORE ULTRA 5 245K`, `wrong_suffix` — benign):** "
         "Intentional Step 2 `INTEL_SIBLING_BLENDER_MAP` mapping (`245K -> 245KF`) in `src/matching.py` because raw Blender Open Data lists only `245KF` (`333.01`). `cpu_gaming` matches exact `245K` (`6710.0`), `integrated_graphics = True` comes from `01_cpus_manual_entry.csv` (so Rule `R8` is unaffected), and `K`/`KF` share identical compute silicon.",
         "3. **`ME001`, `ME002`, `ME006` (`01_cpus_manual_entry.csv`, `source_url`-only):** "
-        "All 28/28 audited hardware specifications were 100% accurate. The 3 broken/wrong manufacturer URLs (rows 3, 5, 37) were updated in `data/manual_entry/01_cpus_manual_entry.csv` (preserving `date_verified = 2026-12-03`).",
+        "The auditor flagged only links and marked all 28 hardware rows correct; the later review above found 2 of those rows wrong. The 3 broken/wrong manufacturer URLs (rows 3, 5, 37) were updated in `data/manual_entry/01_cpus_manual_entry.csv` (preserving `date_verified = 2026-12-03`).",
         f"4. **Motherboard Name-Hint Scope Limitation:** {nh['scope_limitation']}",
         "",
     ]

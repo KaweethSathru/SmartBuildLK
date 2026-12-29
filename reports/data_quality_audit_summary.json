@@ -176,6 +176,42 @@
       "ci_low_pct": 87.94,
       "ci_high_pct": 100.0
     },
+    "revised_after_review": {
+      "review_date": "2026-12-28",
+      "all_fields": {
+        "correct": 23,
+        "n": 28,
+        "pct": 82.14,
+        "ci_low_pct": 64.41,
+        "ci_high_pct": 92.12
+      },
+      "hardware_specs_only": {
+        "correct": 26,
+        "n": 28,
+        "pct": 92.86,
+        "ci_low_pct": 77.35,
+        "ci_high_pct": 98.02
+      },
+      "errors_missed_by_audit": [
+        {
+          "audit_id": "ME008",
+          "part_id": "shop_a:cpu:0038",
+          "product": "Intel Core Ultra 7 270K Plus",
+          "fields": "cores, threads",
+          "recorded": "8 cores, 16 threads",
+          "corrected": "24 cores, 24 threads"
+        },
+        {
+          "audit_id": "ME023",
+          "part_id": "shop_a:case:0017",
+          "product": "Corsair 3200D RS ARGB",
+          "fields": "max_cooler_height_mm, source_url",
+          "recorded": "170 mm (the link opened a different case)",
+          "corrected": "165 mm"
+        }
+      ],
+      "note": "The review checked source links and did not re-check every hardware field, so these figures count known errors only and could still be too high."
+    },
     "errors": [
       {
         "audit_id": "ME001",
